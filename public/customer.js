@@ -24,10 +24,11 @@ function cardPanel(card, note) {
     header(card),
     note,
     el("div", { class: "panel centre" },
-      el("div", { class: "count" }, String(card.stamps), el("small", {}, ` of ${card.needed}`)),
+      el("div", { class: "count" }, String(card.stamps),
+        el("small", {}, card.stamps > card.needed ? " stamps" : ` of ${card.needed}`)),
       stampGrid(card.stamps, card.needed),
       left === 0
-        ? el("p", {}, el("strong", {}, `You've earned a free ${card.reward}!`), " Ask at the till.")
+        ? el("p", {}, el("strong", {}, readyText(card)), " Ask at the till.")
         : el("p", {}, `${left} more for a free ${card.reward}.`),
       card.redeemed ? el("p", { class: "muted small" }, `Free ${card.reward}s so far: ${card.redeemed}`) : null,
     ),
@@ -50,16 +51,34 @@ function noCard(info, message) {
   );
 }
 
+// "3 free coffees ready!" when someone has saved up more than one.
+function readyText(card) {
+  const ready = Math.floor(card.stamps / card.needed);
+  return ready === 1 ? `You've earned a free ${card.reward}!` : `You have ${ready} free ${card.reward}s ready!`;
+}
+
+// Each letter bounces in turn, like a Mexican wave. (Delays are set via JS, which the CSP allows.)
+function dancing(text) {
+  return el("div", { class: "big dance", "aria-label": text },
+    Array.from(text).map((ch, i) => {
+      const s = el("span", { "aria-hidden": "true" }, ch === " " ? " " : ch);
+      s.style.animationDelay = `${i * 0.08}s`;
+      return s;
+    }));
+}
+
 function freeScreen(card) {
   const clock = el("div", { class: "clock" });
   const tick = () => { clock.textContent = new Date().toLocaleTimeString("en-GB"); };
   tick();
   const timer = setInterval(tick, 1000);
+  const still = Math.floor(card.stamps / card.needed);
   const overlay = el("div", { class: "free", role: "alert" },
     el("div", { class: "pulse", "aria-hidden": "true" }, "✓"),
-    el("div", { class: "big" }, `Free ${card.reward}!`),
+    dancing(`Free ${card.reward}!`),
     el("p", {}, "Show this screen to the staff."),
     clock,
+    still > 0 ? el("p", { class: "still" }, `You still have ${still} more free ${card.reward}${still === 1 ? "" : "s"} saved up.`) : null,
     el("button", { onclick: () => { clearInterval(timer); overlay.remove(); } }, "Done"),
   );
   document.body.append(overlay);

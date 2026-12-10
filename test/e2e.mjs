@@ -131,7 +131,9 @@ try {
   await staff.page.click("text=Back to start");
   await staff.page.click("text=Free coffee");
   await jean.page.goto(await readQR(staff.page));
-  await jean.page.waitForSelector(".free");
+  await jean.page.waitForSelector(".free .dance span");
+  assert.equal(await jean.page.getAttribute(".free .dance", "aria-label"), "Free coffee!");
+  await jean.page.waitForTimeout(250); // catch the letters mid-dance
   await shot(jean.page, "09-customer-free-coffee");
   await jean.page.click(".free button");
   assert.equal(await jean.page.textContent(".count"), "1 of 10");

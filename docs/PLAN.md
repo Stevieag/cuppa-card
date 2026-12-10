@@ -24,7 +24,7 @@ A digital loyalty stamp card that a small, non-technical café can run for free,
 | Phase | What | Status |
 |---|---|---|
 | 1. Build | API, staff and customer pages, QR encoder, local mock-café server | Done |
-| 2. Test (automated) | 22 unit and API tests, plus a 13-step end-to-end test where a real browser plays staff and customers and every QR is read off the screen | Done, all passing |
+| 2. Test (automated) | 23 unit and API tests, plus a 13-step end-to-end test where a real browser plays staff and customers and every QR is read off the screen | Done, all passing |
 | 3. Mock café (Steve) | Run locally on the Mac, then deploy to your own Cloudflare account, and test with real phones (iPhone and Android) | **Next** |
 | 4. Pilot café 1 | Corner café: owner follows the setup sheet while you sit on your hands. Note every place they get stuck. | Planned |
 | 5. Fix and simplify | Rewrite the setup sheet and screens from the pilot notes | Planned |

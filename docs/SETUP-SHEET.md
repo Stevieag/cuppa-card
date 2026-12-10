@@ -15,7 +15,7 @@ Two ways to run your mock café. Do **A** first: it takes about 10 minutes and n
    npm test
    npm run dev
    ```
-   `npm test` should say `pass 22, fail 0`. `npm run dev` prints two addresses, one for this computer and one for your phone, such as `http://192.168.1.20:8787/staff`.
+   `npm test` should say `pass 23, fail 0`. `npm run dev` prints two addresses, one for this computer and one for your phone, such as `http://192.168.1.20:8787/staff`.
 3. If macOS asks whether to allow incoming connections for `node`, click **Allow**. Your phones need that to reach the Mac.
 4. **Important:** open the staff page using the **phone address** (the 192.168… one), not `localhost`, even on the Mac. The QR codes point at whatever address the staff page was opened on, and a customer phone can't reach your Mac's `localhost`.
 5. Your phones must be on the same Wi-Fi as the Mac.

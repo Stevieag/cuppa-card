@@ -39,7 +39,7 @@ Then open `/staff` on your new address **straight away** and set up your café.
 
 ## Tests
 
-- `npm test`: QR round-trip (encoded, rendered, decoded with OpenCV) and 21 API tests (single use, expiry, races, lockout, replacement, cookie backup and more)
+- `npm test`: QR round-trip (encoded, rendered, decoded with OpenCV) and 22 API tests (single use, expiry, races, lockout, replacement, cookie backup and more)
 - `npm run test:e2e`: a real browser plays the staff and customer phones, reading every QR off the screen. Needs Playwright with Chromium, plus `pip install opencv-python-headless`.
 
 ## Licence

@@ -170,6 +170,21 @@ test("redeem: refused below 10 without burning the code, then clears 10 and keep
   assert.equal((await call("POST", "/api/card", { id: a.id })).data.stamps, 2);
 });
 
+test("saved-up stamps: 35 stamps gives 3 free ones, each redeem takes only 10", async () => {
+  const staff = await setup();
+  const a = await newCard(staff, 35);
+  const left = [];
+  for (let i = 0; i < 3; i++) {
+    const r = await call("POST", "/api/claim", { card: a.id, token: await code(staff, "redeem") });
+    assert.equal(r.status, 200);
+    left.push(r.data.card.stamps);
+  }
+  assert.deepEqual(left, [25, 15, 5]);
+  const fourth = await call("POST", "/api/claim", { card: a.id, token: await code(staff, "redeem") });
+  assert.equal(fourth.data.code, "not_enough");
+  assert.equal((await call("POST", "/api/card", { id: a.id })).data.redeemed, 3);
+});
+
 test("concurrent scans of one code: exactly one card wins", async () => {
   const staff = await setup();
   const cards = await Promise.all([1, 2, 3, 4, 5].map(() => newCard(staff)));
