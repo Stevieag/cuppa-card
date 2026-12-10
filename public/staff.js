@@ -17,7 +17,7 @@ function qrBox(text) {
 }
 
 function back(label = "Back") {
-  return el("button", { class: "secondary", onclick: home }, label);
+  return el("button", { class: "secondary", onclick: () => home() }, label);
 }
 
 function header() {
@@ -117,6 +117,8 @@ function login(error) {
 
 // ---------- Home ----------
 function home(note) {
+  // Buttons call this with their click event; only show real messages, never "[object PointerEvent]".
+  if (!(note instanceof Node)) note = null;
   halt();
   if (!token) return login();
   const weak = store(WEAK_KEY) ? el("div", { class: "banner bad", role: "alert" },
@@ -196,7 +198,7 @@ function codeUsed(s) {
     : `Added ${s.result.added} to card ${c.short}. They now have ${standing(c, info.reward)}.`;
   show(app, header(), el("h1", { class: "centre" }, "✓ Done"), banner("good", msg),
     stampGrid(progress(c).towards, c.needed),
-    el("button", { onclick: home }, "Back to start"));
+    el("button", { onclick: () => home() }, "Back to start"));
 }
 
 function codeExpired(kind, n) {
@@ -239,7 +241,7 @@ async function cardQR(c, isNew) {
         el("li", {}, "Customer takes a photo of this screen. That's their backup."),
         el("li", {}, "Write ", el("strong", {}, c.short), " on the back of their paper card."))),
     status,
-    el("button", { onclick: home }, "Done"));
+    el("button", { onclick: () => home() }, "Done"));
   const release = await keepAwake();
   const poll = setInterval(async () => {
     try {

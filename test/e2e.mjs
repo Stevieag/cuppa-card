@@ -51,6 +51,11 @@ async function readQR(page) {
   return text;
 }
 
+// Catch leaks like "[object PointerEvent]" anywhere on the staff screen.
+async function clean(page, where) {
+  const text = await page.textContent("main");
+  assert.ok(!/\[object \w+\]/.test(text), `stray "[object …]" text on the staff screen after ${where}`);
+}
 const shot = (page, name) => page.screenshot({ path: join(shots, `${name}.png`) });
 function ok(msg) { console.log(`  ✓ ${msg}`); }
 
@@ -90,7 +95,7 @@ try {
   ok(`new card ${shortCode} scanned on customer phone with 2 paper stamps carried over; staff screen confirmed`);
 
   // 3. Add 3 stamps
-  await staff.page.click("text=Done");
+  await staff.page.click("text=Done"); await clean(staff.page, "Done");
   await staff.page.click("text=Add stamps");
   await staff.page.click(".quick >> text=3");
   await shot(staff.page, "05-staff-choose-stamps");
@@ -118,7 +123,7 @@ try {
   ok("re-scan is harmless; a phone without a card is told to use the Camera app");
 
   // 5. Redeem too early: refused, nothing lost
-  await staff.page.click("text=Back to start");
+  await staff.page.click("text=Back to start"); await clean(staff.page, "Back to start");
   await staff.page.click("text=Free coffee");
   const early = await readQR(staff.page);
   await jean.page.goto(early);
@@ -127,7 +132,7 @@ try {
   ok("free coffee refused at 5 of 10, card untouched");
 
   // 6. Top up to 11, then redeem: green screen, 1 stamp carried over
-  await staff.page.click("text=Cancel");
+  await staff.page.click("text=Cancel"); await clean(staff.page, "Cancel");
   await staff.page.click("text=Add stamps");
   for (let i = 0; i < 5; i++) await staff.page.click("[aria-label='One more']");
   assert.equal(await staff.page.textContent("#count"), "6");
@@ -137,7 +142,7 @@ try {
   await jean.page.waitForSelector('.ready .dance[aria-label="Free coffee ready!"]');
   assert.equal(await jean.page.textContent(".count"), "1 of 10", "progress shows the 1 left over, not 11 of 10");
   await staff.page.waitForSelector("text=✓ Done");
-  await staff.page.click("text=Back to start");
+  await staff.page.click("text=Back to start"); await clean(staff.page, "Back to start");
   await staff.page.click("text=Free coffee");
   await jean.page.goto(await readQR(staff.page));
   await jean.page.waitForSelector(".free .dance .word span");
@@ -152,7 +157,7 @@ try {
 
   // 6b. Saved up lots: 26 stamps on a 10-stamp card shows "2 free coffees ready" and 6 of 10 towards the next
   const saver = await newPhone("saver");
-  await staff.page.click("text=Back to start");
+  await staff.page.click("text=Back to start"); await clean(staff.page, "Back to start");
   await staff.page.click("text=New customer");
   await staff.page.fill("#start", "26");
   await staff.page.click("#make-card");
@@ -163,7 +168,7 @@ try {
   await saver.page.waitForSelector("text=4 more for another free coffee");
   await saver.page.waitForTimeout(300);
   await shot(saver.page, "14-customer-frees-ready");
-  await staff.page.click("text=Done");
+  await staff.page.click("text=Done"); await clean(staff.page, "Done");
   ok("26 stamps: dancing '2 free coffees ready!' with 6 of 10 towards the next");
 
   // 7. Counter poster QR just shows the card
@@ -210,7 +215,7 @@ try {
   ok("lost card replaced: stamps moved, old phone and old photo stop working");
 
   // 11. Activity log
-  await staff.page.click("text=Done");
+  await staff.page.click("text=Done"); await clean(staff.page, "Done");
   await staff.page.click("text=Today");
   await staff.page.waitForSelector(".stats");
   await shot(staff.page, "13-staff-today");
@@ -225,7 +230,7 @@ try {
   await sharpLib({ create: { width: 1200, height: 600, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
     .composite([{ input: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="600"><circle cx="300" cy="300" r="280" fill="#d9480f"/><rect x="640" y="120" width="500" height="360" rx="40" fill="#1b6e5a"/></svg>') }])
     .png().toFile(logoFile);
-  await staff.page.click("text=Back");
+  await staff.page.click("text=Back"); await clean(staff.page, "Back");
   await staff.page.click("text=Settings");
   await staff.page.setInputFiles("#s-logo", logoFile);
   await staff.page.waitForSelector("#logo-preview-img");
