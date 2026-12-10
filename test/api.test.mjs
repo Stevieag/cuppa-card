@@ -3,6 +3,8 @@ import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import worker, { _resetForTests } from "../src/worker.js";
 import { createD1 } from "../dev/d1-shim.js";
+import { hashPin } from "../src/lib.js";
+import { resetSQL, checkPassword, logoutSQL } from "../scripts/reset-password.mjs";
 
 let env, clock;
 
@@ -21,7 +23,7 @@ async function call(method, path, body, { token, ip = "1.1.1.1" } = {}) {
   return { status: res.status, data: await res.json(), headers: res.headers };
 }
 
-const SHOP = { name: "Mock Café", reward: "coffee", needed: 10, colour: "#6b4226", pin: "246810" };
+const SHOP = { name: "Mock Café", reward: "coffee", needed: 10, colour: "#6b4226", password: "kettle-orange-bench" };
 
 async function setup() {
   const r = await call("POST", "/api/setup", SHOP);
@@ -43,12 +45,14 @@ async function code(staff, kind, n) {
 
 test("before setup: info says not configured, staff routes refuse", async () => {
   assert.deepEqual((await call("GET", "/api/info")).data, { configured: false, setupCodeRequired: false });
-  assert.equal((await call("POST", "/api/staff/login", { pin: "123456" })).status, 409);
+  assert.equal((await call("POST", "/api/staff/login", { password: "anything-at-all" })).status, 409);
   assert.equal((await call("POST", "/api/card", { id: "x" })).status, 409);
 });
 
 test("setup validates input and can only happen once", async () => {
-  assert.equal((await call("POST", "/api/setup", { ...SHOP, pin: "123" })).status, 400);
+  assert.equal((await call("POST", "/api/setup", { ...SHOP, password: "123456" })).status, 400, "6-digit PIN refused");
+  assert.equal((await call("POST", "/api/setup", { ...SHOP, password: "short" })).status, 400);
+  assert.equal((await call("POST", "/api/setup", { ...SHOP, password: "aaaaaaaaaaaa" })).status, 400, "one repeated character refused");
   assert.equal((await call("POST", "/api/setup", { ...SHOP, needed: 1 })).status, 400);
   assert.equal((await call("POST", "/api/setup", { ...SHOP, colour: "red" })).status, 400);
   await setup();
@@ -67,7 +71,7 @@ test("staff endpoints need a valid session", async () => {
   await setup();
   assert.equal((await call("POST", "/api/staff/cards", {})).status, 401);
   assert.equal((await call("POST", "/api/staff/cards", {}, { token: "forged.token" })).status, 401);
-  const login = await call("POST", "/api/staff/login", { pin: SHOP.pin });
+  const login = await call("POST", "/api/staff/login", { password: SHOP.password });
   assert.equal(login.status, 200);
   assert.equal((await call("POST", "/api/staff/cards", {}, { token: login.data.token })).status, 200);
 });
@@ -78,13 +82,122 @@ test("sessions expire after 30 days", async () => {
   assert.equal((await call("POST", "/api/staff/cards", {}, { token: staff })).status, 401);
 });
 
-test("wrong PINs lock out that address after 5 tries, for 15 minutes", async () => {
+test("wrong passwords lock out that address after 5 tries, for 15 minutes", async () => {
   await setup();
-  for (let i = 0; i < 5; i++) assert.equal((await call("POST", "/api/staff/login", { pin: "000000" })).status, 401);
-  assert.equal((await call("POST", "/api/staff/login", { pin: SHOP.pin })).status, 429, "right PIN still locked");
-  assert.equal((await call("POST", "/api/staff/login", { pin: SHOP.pin }, { ip: "2.2.2.2" })).status, 200, "other phone fine");
+  for (let i = 0; i < 5; i++) assert.equal((await call("POST", "/api/staff/login", { password: "wrong-wrong-wrong" })).status, 401);
+  assert.equal((await call("POST", "/api/staff/login", { password: SHOP.password })).status, 429, "right password still locked");
+  assert.equal((await call("POST", "/api/staff/login", { password: SHOP.password }, { ip: "2.2.2.2" })).status, 200, "other phone fine");
   clock += 16 * 60 * 1000;
-  assert.equal((await call("POST", "/api/staff/login", { pin: SHOP.pin })).status, 200);
+  assert.equal((await call("POST", "/api/staff/login", { password: SHOP.password })).status, 200);
+});
+
+test("old 6-digit PIN still logs in but is flagged weak; new password can't be short", async () => {
+  const staff = await setup();
+  assert.equal((await call("POST", "/api/staff/login", { password: SHOP.password })).data.weak, false);
+  // Simulate a café set up before passwords: store a PIN hash directly
+  const legacy = await hashPin("246810");
+  await env.DB.prepare("UPDATE settings SET v = ? WHERE k = 'pin_salt'").bind(legacy.salt).run();
+  await env.DB.prepare("UPDATE settings SET v = ? WHERE k = 'pin_hash'").bind(legacy.hash).run();
+  const old = await call("POST", "/api/staff/login", { pin: "246810" }); // old field name too
+  assert.equal(old.status, 200);
+  assert.equal(old.data.weak, true);
+  const tooShort = await call("POST", "/api/staff/settings", { currentPassword: "246810", newPassword: "135791" }, { token: staff });
+  assert.equal(tooShort.status, 400);
+  const fixed = await call("POST", "/api/staff/settings", { currentPassword: "246810", newPassword: "teapot-violet-stairs" }, { token: staff });
+  assert.equal(fixed.status, 200);
+  assert.equal((await call("POST", "/api/staff/login", { password: "teapot-violet-stairs" })).data.weak, false);
+});
+
+test("many addresses guessing can't lock staff out easily (everyone-lockout set high)", async () => {
+  await setup();
+  for (let ip = 1; ip <= 30; ip++) {
+    for (let i = 0; i < 5; i++) await call("POST", "/api/staff/login", { password: "guess-" + i }, { ip: `10.0.0.${ip}` });
+  }
+  assert.equal((await call("POST", "/api/staff/login", { password: SHOP.password }, { ip: "192.0.2.1" })).status, 200, "150 wrong guesses don't lock staff out");
+  for (let ip = 31; ip <= 40; ip++) {
+    for (let i = 0; i < 5; i++) await call("POST", "/api/staff/login", { password: "guess-" + i }, { ip: `10.0.0.${ip}` });
+  }
+  assert.equal((await call("POST", "/api/staff/login", { password: SHOP.password }, { ip: "192.0.2.2" })).status, 429, "200 wrong guesses do");
+});
+
+test("forgotten password: reset command sets a new one, logs phones out, clears lockout", async () => {
+  const staff = await setup();
+  for (let i = 0; i < 5; i++) await call("POST", "/api/staff/login", { password: "forgot-it-oops" });
+  assert.equal((await call("POST", "/api/staff/login", { password: SHOP.password })).status, 429, "locked out");
+  assert.ok(checkPassword("short"), "short password refused by the script too");
+  assert.equal(checkPassword("teapot-violet-stairs"), null);
+  await env.DB.batch((await resetSQL("teapot-violet-stairs", clock)).map((q) => env.DB.prepare(q)));
+  assert.equal((await call("POST", "/api/staff/cards", {}, { token: staff })).status, 401, "old sessions logged out");
+  assert.equal((await call("POST", "/api/staff/login", { password: SHOP.password })).status, 401, "old password gone");
+  const r = await call("POST", "/api/staff/login", { password: "teapot-violet-stairs" });
+  assert.equal(r.status, 200);
+  const log = await call("GET", "/api/staff/activity", undefined, { token: r.data.token });
+  assert.equal(log.data.events[0].kind, "password_reset");
+});
+
+test("force logout: button and owner command both log every phone out, password unchanged", async () => {
+  const a = await setup();
+  const b = (await call("POST", "/api/staff/login", { password: SHOP.password }, { ip: "4.4.4.4" })).data.token;
+  assert.equal((await call("POST", "/api/staff/logout-all", {})).status, 401, "must be logged in");
+  assert.equal((await call("POST", "/api/staff/logout-all", {}, { token: a })).status, 200);
+  for (const tok of [a, b]) assert.equal((await call("POST", "/api/staff/cards", {}, { token: tok })).status, 401);
+  const c = (await call("POST", "/api/staff/login", { password: SHOP.password })).data.token;
+  assert.equal((await call("POST", "/api/staff/cards", {}, { token: c })).status, 200, "same password still works");
+  await env.DB.batch(logoutSQL(clock).map((q) => env.DB.prepare(q)));
+  assert.equal((await call("POST", "/api/staff/cards", {}, { token: c })).status, 401, "owner command logs out too");
+  const d = (await call("POST", "/api/staff/login", { password: SHOP.password })).data.token;
+  const kinds = (await call("GET", "/api/staff/activity", undefined, { token: d })).data.events.map((e) => e.kind);
+  assert.deepEqual(kinds.slice(0, 2), ["logged_out_all", "new_card"]);
+  assert.ok(kinds.filter((k) => k === "logged_out_all").length === 2);
+});
+
+const PNG_1PX = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+const b64 = (s) => Buffer.from(s).toString("base64");
+
+test("logo: PNG accepted and served safely; SVG, fakes, oversize and wrong password refused; removable", async () => {
+  const staff = await setup();
+  const save = (extra) => call("POST", "/api/staff/settings", { currentPassword: SHOP.password, ...extra }, { token: staff });
+  assert.equal((await call("GET", "/api/info")).data.logo, null);
+  assert.equal((await save({ logo: b64('<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>') })).status, 400, "SVG refused");
+  assert.equal((await save({ logo: b64("<html><script>alert(1)</script>") })).status, 400, "HTML pretending to be a logo refused");
+  assert.equal((await save({ logo: "data:image/png;base64," + b64("not really a png") })).status, 400, "claimed type ignored");
+  assert.equal((await save({ logo: "A".repeat(500000) })).status, 400, "too big");
+  assert.equal((await call("POST", "/api/staff/settings", { currentPassword: "wrong-wrong-wrong", logo: PNG_1PX }, { token: staff })).status, 401);
+  const ok = await save({ logo: "data:image/png;base64," + PNG_1PX });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.data.logo, clock);
+  const info = (await call("GET", "/api/info")).data;
+  assert.equal(info.logo, clock);
+  const res = await worker.fetch(new Request(`https://cafe.test/api/logo?v=${info.logo}`), env, {});
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("content-type"), "image/png");
+  assert.match(res.headers.get("content-security-policy"), /sandbox/);
+  assert.equal(res.headers.get("x-content-type-options"), "nosniff");
+  assert.match(res.headers.get("cache-control"), /immutable/);
+  assert.deepEqual(Buffer.from(await res.arrayBuffer()), Buffer.from(PNG_1PX, "base64"));
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(20)]).toString("base64");
+  clock += 1000;
+  assert.equal((await save({ logo: jpeg })).data.logo, clock, "new version number, so phones fetch the new one");
+  const again = await worker.fetch(new Request("https://cafe.test/api/logo"), env, {});
+  assert.equal(again.headers.get("content-type"), "image/jpeg");
+  assert.equal((await save({ removeLogo: true })).data.logo, null);
+  assert.equal((await worker.fetch(new Request("https://cafe.test/api/logo"), env, {})).status, 404);
+});
+
+test("palette: background colour saved and validated, defaults for older set-ups", async () => {
+  const staff = await setup();
+  assert.equal((await call("GET", "/api/info")).data.bg, "#fbf7f1");
+  const save = (extra) => call("POST", "/api/staff/settings", { currentPassword: SHOP.password, ...extra }, { token: staff });
+  assert.equal((await save({ bg: "black" })).status, 400);
+  assert.equal((await save({ bg: "#1f2a44", colour: "#f2c14e" })).data.bg, "#1f2a44");
+  await env.DB.prepare("DELETE FROM settings WHERE k = 'bg'").run();
+  assert.equal((await call("GET", "/api/info")).data.bg, "#fbf7f1", "café set up before palettes still works");
+});
+
+test("very long password attempts are refused without heavy hashing", async () => {
+  await setup();
+  const r = await call("POST", "/api/staff/login", { password: "x".repeat(5000) });
+  assert.equal(r.status, 401);
 });
 
 test("join: new card shows 0 stamps, or carries paper-card stamps across", async () => {
@@ -223,6 +336,28 @@ test("replace card: stamps move to a new card, old one stops working", async () 
   assert.equal(look.data.id, null, "replaced card's secret is not handed out again");
 });
 
+test("delete: card is gone, phone is told, cookie cleared, log kept", async () => {
+  const staff = await setup();
+  const a = await newCard(staff, 4);
+  assert.equal((await call("DELETE", `/api/staff/cards/${a.short}`)).status, 401, "staff only");
+  const r = await call("DELETE", `/api/staff/cards/${a.short}`, undefined, { token: staff });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.stamps, 4);
+  const view = await call("POST", "/api/card", { id: a.id });
+  assert.equal(view.status, 404);
+  assert.equal(view.data.code, "no_card");
+  assert.match(view.headers.get("set-cookie"), /Max-Age=0/);
+  const claim = await call("POST", "/api/claim", { card: a.id, token: await code(staff, "stamp", 1) });
+  assert.equal(claim.data.code, "no_card");
+  assert.equal((await call("GET", `/api/staff/cards/${a.short}`, undefined, { token: staff })).status, 404);
+  assert.equal((await call("DELETE", `/api/staff/cards/${a.short}`, undefined, { token: staff })).status, 404);
+  const { results } = await env.DB.prepare("SELECT COUNT(*) AS c FROM cards").all();
+  assert.equal(results[0].c, 0, "row really removed");
+  const log = await call("GET", "/api/staff/activity", undefined, { token: staff });
+  assert.equal(log.data.events[0].kind, "deleted");
+  assert.equal(log.data.activeCards, 0);
+});
+
 test("adjust: staff can fix a mistake but not go below zero", async () => {
   const staff = await setup();
   const a = await newCard(staff, 3);
@@ -230,18 +365,18 @@ test("adjust: staff can fix a mistake but not go below zero", async () => {
   assert.equal((await call("POST", `/api/staff/cards/${a.short}/adjust`, { delta: -5 }, { token: staff })).status, 409);
 });
 
-test("changing the PIN logs out other phones and old PIN stops working", async () => {
+test("changing the password logs out other phones and the old one stops working", async () => {
   const staff = await setup();
-  const other = (await call("POST", "/api/staff/login", { pin: SHOP.pin }, { ip: "3.3.3.3" })).data.token;
-  assert.equal((await call("POST", "/api/staff/settings", { currentPin: "999999", newPin: "135791" }, { token: staff })).status, 401);
-  const r = await call("POST", "/api/staff/settings", { currentPin: SHOP.pin, newPin: "135791", reward: "breakfast", needed: 6 }, { token: staff });
+  const other = (await call("POST", "/api/staff/login", { password: SHOP.password }, { ip: "3.3.3.3" })).data.token;
+  assert.equal((await call("POST", "/api/staff/settings", { currentPassword: "not-the-right-one", newPassword: "teapot-violet-stairs" }, { token: staff })).status, 401);
+  const r = await call("POST", "/api/staff/settings", { currentPassword: SHOP.password, newPassword: "teapot-violet-stairs", reward: "breakfast", needed: 6 }, { token: staff });
   assert.equal(r.status, 200);
   assert.equal(r.data.reward, "breakfast");
   assert.equal(r.data.needed, 6);
   assert.equal((await call("POST", "/api/staff/cards", {}, { token: other })).status, 401);
   assert.equal((await call("POST", "/api/staff/cards", {}, { token: r.data.token })).status, 200);
-  assert.equal((await call("POST", "/api/staff/login", { pin: SHOP.pin })).status, 401);
-  assert.equal((await call("POST", "/api/staff/login", { pin: "135791" })).status, 200);
+  assert.equal((await call("POST", "/api/staff/login", { password: SHOP.password })).status, 401);
+  assert.equal((await call("POST", "/api/staff/login", { password: "teapot-violet-stairs" })).status, 200);
 });
 
 test("activity log and daily totals", async () => {
@@ -257,7 +392,7 @@ test("activity log and daily totals", async () => {
 
 test("no personal data stored: login lockout keeps a hash, not the IP", async () => {
   await setup();
-  await call("POST", "/api/staff/login", { pin: "000000" }, { ip: "203.0.113.9" });
+  await call("POST", "/api/staff/login", { password: "wrong-wrong-wrong" }, { ip: "203.0.113.9" });
   const { results } = await env.DB.prepare("SELECT k FROM login_fail").all();
   assert.ok(results.length > 0);
   for (const r of results) assert.ok(!r.k.includes("203.0.113.9"));

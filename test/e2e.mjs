@@ -12,7 +12,13 @@ import { startServer } from "../dev/server.js";
 
 const require = createRequire(import.meta.url);
 let playwright;
-try { playwright = require("playwright"); } catch { playwright = require("/opt/npm-tools/node_modules/playwright"); }
+for (const p of ["playwright", "/opt/npm-tools/node_modules/playwright"]) { try { playwright = require(p); break; } catch {} }
+if (!playwright) {
+  console.error("The end-to-end test needs Playwright, sharp and OpenCV, which aren't installed here:\n" +
+    "  npm install --no-save playwright sharp && npx playwright install chromium && pip3 install opencv-python-headless\n" +
+    "The main tests (npm test) don't need any of these.");
+  process.exit(1);
+}
 const here = dirname(fileURLToPath(import.meta.url));
 const shots = join(here, "..", "docs", "screenshots");
 mkdirSync(shots, { recursive: true });
@@ -57,8 +63,8 @@ try {
   await staff.page.goto(`${base}/staff`);
   await staff.page.fill("#name", "The Mock Café");
   await staff.page.fill("#needed", "10");
-  await staff.page.fill("#pin", "246810");
-  await staff.page.fill("#pin2", "246810");
+  await staff.page.fill("#pin", "kettle-orange-bench");
+  await staff.page.fill("#pin2", "kettle-orange-bench");
   await shot(staff.page, "01-staff-setup");
   await staff.page.click("text=Finish setup");
   await staff.page.waitForSelector("text=All set up");
@@ -107,7 +113,9 @@ try {
   assert.equal(await jean.page.textContent(".count"), "5 of 10");
   await stranger.page.goto(stampUrl);
   await stranger.page.waitForSelector("text=No card on this phone yet");
-  ok("re-scan is harmless; a phone without a card is told to ask at the till");
+  await stranger.page.waitForSelector("text=Already have a card?");
+  assert.match(await stranger.page.textContent("main"), /Camera app/);
+  ok("re-scan is harmless; a phone without a card is told to use the Camera app");
 
   // 5. Redeem too early: refused, nothing lost
   await staff.page.click("text=Back to start");
@@ -126,12 +134,13 @@ try {
   await staff.page.click("#show-code");
   await jean.page.goto(await readQR(staff.page));
   await jean.page.waitForSelector("text=6 stamps added");
-  await jean.page.waitForSelector("text=You've earned a free coffee");
+  await jean.page.waitForSelector('.ready .dance[aria-label="Free coffee ready!"]');
+  assert.equal(await jean.page.textContent(".count"), "1 of 10", "progress shows the 1 left over, not 11 of 10");
   await staff.page.waitForSelector("text=✓ Done");
   await staff.page.click("text=Back to start");
   await staff.page.click("text=Free coffee");
   await jean.page.goto(await readQR(staff.page));
-  await jean.page.waitForSelector(".free .dance span");
+  await jean.page.waitForSelector(".free .dance .word span");
   assert.equal(await jean.page.getAttribute(".free .dance", "aria-label"), "Free coffee!");
   await jean.page.waitForTimeout(250); // catch the letters mid-dance
   await shot(jean.page, "09-customer-free-coffee");
@@ -140,6 +149,22 @@ try {
   await staff.page.waitForSelector("text=Free coffee claimed");
   await shot(staff.page, "10-staff-free-confirmed");
   ok("free coffee redeemed at 11: green screen on customer, staff confirmed, 1 stamp carried over");
+
+  // 6b. Saved up lots: 26 stamps on a 10-stamp card shows "2 free coffees ready" and 6 of 10 towards the next
+  const saver = await newPhone("saver");
+  await staff.page.click("text=Back to start");
+  await staff.page.click("text=New customer");
+  await staff.page.fill("#start", "26");
+  await staff.page.click("#make-card");
+  await saver.page.goto(await readQR(staff.page));
+  await saver.page.waitForSelector('.ready .dance[aria-label="2 free coffees ready!"]');
+  assert.equal(await saver.page.textContent(".count"), "6 of 10");
+  assert.equal(await saver.page.locator(".stamp.on").count(), 6);
+  await saver.page.waitForSelector("text=4 more for another free coffee");
+  await saver.page.waitForTimeout(300);
+  await shot(saver.page, "14-customer-frees-ready");
+  await staff.page.click("text=Done");
+  ok("26 stamps: dancing '2 free coffees ready!' with 6 of 10 towards the next");
 
   // 7. Counter poster QR just shows the card
   await staff.page.goto(`${base}/poster`);
@@ -175,6 +200,7 @@ try {
   await staff.page.click("text=Lost or stolen: replace card");
   await staff.page.waitForSelector("#shortcode");
   const replacedUrl = await readQR(staff.page);
+  const newShort = await staff.page.textContent("#shortcode");
   assert.notEqual(replacedUrl, cardUrl);
   await newPhoneJean.page.goto(replacedUrl);
   await newPhoneJean.page.waitForSelector("text=Your card is saved");
@@ -193,7 +219,62 @@ try {
   assert.match(stats, /1\s*free coffees/);
   ok("activity screen shows 9 stamps and 1 free coffee today");
 
-  // 12. Security headers on pages
+  // 11b. Logo and brand palette: upload a big logo, pick a colour from it, dark background
+  const sharpLib = (() => { try { return require("sharp"); } catch { return require("/opt/npm-tools/node_modules/sharp"); } })();
+  const logoFile = join(tmp, "logo.png");
+  await sharpLib({ create: { width: 1200, height: 600, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+    .composite([{ input: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="600"><circle cx="300" cy="300" r="280" fill="#d9480f"/><rect x="640" y="120" width="500" height="360" rx="40" fill="#1b6e5a"/></svg>') }])
+    .png().toFile(logoFile);
+  await staff.page.click("text=Back");
+  await staff.page.click("text=Settings");
+  await staff.page.setInputFiles("#s-logo", logoFile);
+  await staff.page.waitForSelector("#logo-preview-img");
+  await staff.page.waitForSelector(".swatches[aria-label='Colours from logo'] .swatch");
+  const picked = await staff.page.getAttribute(".swatches[aria-label='Colours from logo'] .swatch", "title");
+  assert.ok(["#d9480f", "#1b6e5a"].some((c) => Math.hypot(...[1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) - parseInt(picked.slice(i, i + 2), 16))) < 30), `swatch ${picked} comes from the logo`);
+  await staff.page.click(".swatches[aria-label='Colours from logo'] .swatch");
+  assert.equal(await staff.page.inputValue("#s-colour"), picked);
+  await staff.page.fill("#s-bg", "#14213d");
+  await staff.page.dispatchEvent("#s-bg", "input");
+  await staff.page.fill("#s-pin", "kettle-orange-bench");
+  await staff.page.click("button:has-text('Save')");
+  await staff.page.waitForSelector("text=Saved.");
+  const staffLogo = await staff.page.waitForSelector(".brand img.logo");
+  const natural = await staffLogo.evaluate((i) => [i.naturalWidth, i.naturalHeight]);
+  assert.ok(natural[0] <= 400 && natural[0] > 0, `logo shrunk to ${natural} before upload`);
+  await newPhoneJean.page.goto(`${base}/`);
+  await newPhoneJean.page.waitForSelector(".brand img.logo");
+  const colours = await newPhoneJean.page.evaluate(() => [getComputedStyle(document.body).color, getComputedStyle(document.body).backgroundColor]);
+  assert.equal(colours[1], "rgb(20, 33, 61)", "dark background applied");
+  assert.equal(colours[0], "rgb(247, 243, 238)", "text switched to light so it stays readable");
+  await shot(newPhoneJean.page, "15-customer-logo-palette");
+  await shot(staff.page, "16-staff-logo-palette");
+  ok(`logo shrunk to ${natural.join("x")}, colour ${picked} picked from it, dark palette with readable text on the customer card`);
+
+  // 12. Delete a card: the customer's phone is told and starts fresh
+  await staff.page.click("text=Find a card");
+  await staff.page.fill("#find", newShort);
+  await staff.page.click("#find-go");
+  await staff.page.waitForSelector(`text=Card ${newShort}`);
+  await staff.page.click("#delete-card");
+  await staff.page.waitForSelector(`text=Card ${newShort} deleted`);
+  await newPhoneJean.page.goto(`${base}/`);
+  await newPhoneJean.page.waitForSelector("text=No card on this phone yet");
+  await newPhoneJean.page.goto(replacedUrl); // the backup photo no longer works either
+  await newPhoneJean.page.waitForSelector("text=No card on this phone yet");
+  ok("card deleted: customer phone and backup photo both stop working");
+
+  // 13. Force logout from Settings: this phone lands on the log-in screen
+  await staff.page.goto(`${base}/staff`);
+  await staff.page.click("text=Settings");
+  await staff.page.click("#logout-all");
+  await staff.page.waitForSelector("text=Every staff phone has been logged out");
+  await staff.page.fill("#pin", "kettle-orange-bench");
+  await staff.page.click("button:has-text('Log in')");
+  await staff.page.waitForSelector("text=Add stamps");
+  ok("'Log out every staff phone' works and the password still logs back in");
+
+  // 14. Security headers on pages
   const res = await staff.page.request.get(`${base}/staff`);
   assert.match(res.headers()["content-security-policy"], /script-src 'self'/);
   ok("pages served with a strict Content-Security-Policy");

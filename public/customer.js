@@ -2,7 +2,7 @@
 //   /            the counter poster: just show my card
 //   /#c=<card>   my personal card code (join, or restore from my backup photo)
 //   /#s=<code>   a one-off stamp or redeem code from the staff phone
-import { el, show, api, store, setAccent, stampGrid, banner } from "./common.js";
+import { el, show, api, store, setTheme, brand, stampGrid, banner, progress, readyLabel, dancing } from "./common.js";
 
 const app = document.getElementById("app");
 const KEY = "cuppa_card";
@@ -14,22 +14,25 @@ function readHash() {
   return { card: h.get("c"), code: h.get("s") };
 }
 
-function header(info) {
-  return el("div", { class: "brand" }, el("span", { class: "dot" }), info.name);
+let shop = null; // café info: name, logo, colours
+function header() {
+  return brand(shop);
 }
 
 function cardPanel(card, note) {
-  const left = Math.max(card.needed - card.stamps, 0);
+  const { ready, towards } = progress(card);
+  const left = card.needed - towards;
   return [
     header(card),
     note,
+    ready ? el("div", { class: "ready" },
+      dancing(readyLabel(ready, card.reward)),
+      el("p", {}, ready === 1 ? "Ask at the till to claim it." : "Ask at the till to claim one.")) : null,
     el("div", { class: "panel centre" },
-      el("div", { class: "count" }, String(card.stamps),
-        el("small", {}, card.stamps > card.needed ? " stamps" : ` of ${card.needed}`)),
-      stampGrid(card.stamps, card.needed),
-      left === 0
-        ? el("p", {}, el("strong", {}, readyText(card)), " Ask at the till.")
-        : el("p", {}, `${left} more for a free ${card.reward}.`),
+      ready ? el("p", { class: "muted" }, "Towards your next one") : null,
+      el("div", { class: "count" }, String(towards), el("small", {}, ` of ${card.needed}`)),
+      stampGrid(towards, card.needed),
+      el("p", {}, `${left} more for ${ready ? "another" : "a"} free ${card.reward}.`),
       card.redeemed ? el("p", { class: "muted small" }, `Free ${card.reward}s so far: ${card.redeemed}`) : null,
     ),
     el("div", { class: "panel" },
@@ -40,31 +43,22 @@ function cardPanel(card, note) {
   ];
 }
 
-function noCard(info, message) {
+function noCard(info, message, duringScan) {
   show(app,
     header(info),
     el("div", { class: "panel centre" },
       el("h1", {}, "No card on this phone yet"),
       el("p", {}, message || "Ask at the till and we'll set one up for you. It takes a few seconds."),
-      el("p", { class: "muted small" }, "Already have one? Scan the photo of your card QR code to bring it back."),
+    ),
+    // The most common cause for people who DO have a card: they scanned with a different app this time
+    // (e.g. the iPhone Code Scanner), which opens its own browser that can't see their saved card.
+    el("div", { class: "panel" },
+      el("h2", {}, "Already have a card?"),
+      el("p", {}, "Scan with your phone's ", el("strong", {}, "Camera app"), ", the same way you did when you joined. Other scanner apps can't see your saved card."),
+      duringScan ? el("p", {}, "The code on the staff screen still works for a couple of minutes, so just scan it again with your Camera app.") : null,
+      el("p", { class: "muted small" }, "New phone? Point your Camera app at the photo of your card code to bring your card back."),
     ),
   );
-}
-
-// "3 free coffees ready!" when someone has saved up more than one.
-function readyText(card) {
-  const ready = Math.floor(card.stamps / card.needed);
-  return ready === 1 ? `You've earned a free ${card.reward}!` : `You have ${ready} free ${card.reward}s ready!`;
-}
-
-// Each letter bounces in turn, like a Mexican wave. (Delays are set via JS, which the CSP allows.)
-function dancing(text) {
-  return el("div", { class: "big dance", "aria-label": text },
-    Array.from(text).map((ch, i) => {
-      const s = el("span", { "aria-hidden": "true" }, ch === " " ? " " : ch);
-      s.style.animationDelay = `${i * 0.08}s`;
-      return s;
-    }));
 }
 
 function freeScreen(card) {
@@ -75,7 +69,7 @@ function freeScreen(card) {
   const still = Math.floor(card.stamps / card.needed);
   const overlay = el("div", { class: "free", role: "alert" },
     el("div", { class: "pulse", "aria-hidden": "true" }, "✓"),
-    dancing(`Free ${card.reward}!`),
+    dancing(`Free ${card.reward}!`, "big"),
     el("p", {}, "Show this screen to the staff."),
     clock,
     still > 0 ? el("p", { class: "still" }, `You still have ${still} more free ${card.reward}${still === 1 ? "" : "s"} saved up.`) : null,
@@ -93,7 +87,8 @@ async function start() {
     return show(app, banner("bad", e.message));
   }
   if (!info.configured) return show(app, el("div", { class: "panel" }, el("h1", {}, "Not set up yet"), el("p", {}, "This loyalty card hasn't been set up by the café yet.")));
-  setAccent(info.colour);
+  shop = info;
+  setTheme(info);
   document.title = `${info.name} loyalty card`;
 
   let stored = store(KEY);
@@ -127,7 +122,7 @@ async function start() {
     }
     store(KEY, incoming.id);
     stored = incoming.id;
-    note = banner("good", "Your card is saved on this phone. Now take a photo of the code on the staff screen. That photo is your backup if you ever change phones.");
+    note = banner("good", "Your card is saved on this phone. Now take a photo of the code on the staff screen: that's your backup if you change phones. Next time, scan with your Camera app again, just like now.");
     return render(info, incoming, note);
   }
 
@@ -170,7 +165,7 @@ async function claim(info, id, code) {
       render(info, r.card, banner("good", msg));
     }
   } catch (e) {
-    if (e.code === "no_card") return noCard(info, "There's no loyalty card on this phone yet. Ask at the till and we'll set one up, then they can add your stamps.");
+    if (e.code === "no_card") return noCard(info, "This phone can't find your loyalty card. Nothing has been added yet.", true);
     await load(info, id, banner("bad", e.message));
   }
 }

@@ -9,8 +9,11 @@ import {
 
 const TOKEN_TTL_MS = 2 * 60 * 1000;          // stamp/redeem codes live 2 minutes
 const SESSION_TTL_MS = 30 * 24 * 3600 * 1000; // staff phone stays logged in 30 days
-const LOCK_AFTER = 5;                         // wrong PINs from one address before lockout
-const GLOBAL_LOCK_AFTER = 50;                 // wrong PINs from everywhere before lockout
+const LOCK_AFTER = 5;                         // wrong passwords from one address before lockout
+// Wrong passwords from everywhere before everyone is locked out. Kept high: with a 10+ character
+// password, guessing is hopeless anyway, and a low figure would let a stranger lock staff out on purpose.
+const GLOBAL_LOCK_AFTER = 200;
+const MIN_PASSWORD = 10;
 const LOCK_MS = 15 * 60 * 1000;
 const MAX_STAMPS_PER_CODE = 20;
 
@@ -88,8 +91,35 @@ async function putSettings(db, obj) {
     db.prepare("INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(k, String(v))));
 }
 
+const DEFAULT_BG = "#fbf7f1";
 function publicSettings(s) {
-  return { configured: true, name: s.name, reward: s.reward, needed: s.needed, colour: s.colour };
+  return {
+    configured: true, name: s.name, reward: s.reward, needed: s.needed,
+    colour: s.colour, bg: s.bg || DEFAULT_BG, logo: s.logo_v ? Number(s.logo_v) : null,
+  };
+}
+
+// ---- Logo ----
+// Only PNG, JPEG and WebP, checked by their first bytes (never trust the claimed type).
+// SVG is refused on purpose: an SVG file can carry script.
+const MAX_LOGO_BYTES = 300 * 1024;
+function sniffImage(bytes) {
+  const b = (i) => bytes[i];
+  if (b(0) === 0x89 && b(1) === 0x50 && b(2) === 0x4e && b(3) === 0x47 && b(4) === 0x0d && b(5) === 0x0a && b(6) === 0x1a && b(7) === 0x0a) return "image/png";
+  if (b(0) === 0xff && b(1) === 0xd8 && b(2) === 0xff) return "image/jpeg";
+  const ascii = (from, to) => String.fromCharCode(...bytes.slice(from, to));
+  if (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") return "image/webp";
+  return null;
+}
+function decodeLogo(data) {
+  const s = String(data || "").replace(/^data:[^,]*,/, "");
+  if (!s || s.length > Math.ceil(MAX_LOGO_BYTES / 3) * 4 + 4) throw new HttpError(400, "That logo is too big. Please use a picture under 300 KB.");
+  let bytes;
+  try { bytes = Uint8Array.from(atob(s), (c) => c.charCodeAt(0)); } catch { throw new HttpError(400, "That logo couldn't be read."); }
+  if (bytes.length > MAX_LOGO_BYTES) throw new HttpError(400, "That logo is too big. Please use a picture under 300 KB.");
+  const type = sniffImage(bytes);
+  if (!type) throw new HttpError(400, "The logo must be a PNG, JPEG or WebP picture.");
+  return { type, base64: s };
 }
 
 function validateShopFields(b, partial = false) {
@@ -109,6 +139,11 @@ function validateShopFields(b, partial = false) {
     if (!Number.isInteger(needed) || needed < 2 || needed > 30) throw new HttpError(400, "Stamps needed should be a whole number from 2 to 30.");
     out.needed = needed;
   }
+  if (!partial || b.bg !== undefined) {
+    const bg = String(b.bg || DEFAULT_BG);
+    if (!/^#[0-9a-fA-F]{6}$/.test(bg)) throw new HttpError(400, "Background colour should look like #fbf7f1.");
+    out.bg = bg;
+  }
   if (!partial || b.colour !== undefined) {
     const colour = String(b.colour || "#6b4226");
     if (!/^#[0-9a-fA-F]{6}$/.test(colour)) throw new HttpError(400, "Colour should look like #6b4226.");
@@ -117,11 +152,17 @@ function validateShopFields(b, partial = false) {
   return out;
 }
 
-function validatePin(pin) {
-  const p = String(pin || "");
-  if (!/^\d{6,12}$/.test(p)) throw new HttpError(400, "The staff PIN must be 6 to 12 digits.");
+// Staff log in once a month per phone, so a proper password costs them almost nothing.
+// Three random words (kettle-orange-bench) is easy to type and far beyond guessing range.
+function validatePassword(pw) {
+  const p = String(pw || "");
+  if (p.length < MIN_PASSWORD || p.length > 128 || /^(.)\1*$/.test(p)) {
+    throw new HttpError(400, `The staff password needs at least ${MIN_PASSWORD} characters. Three random words works well, like kettle-orange-bench.`);
+  }
   return p;
 }
+// Older set-ups sent "pin"; accept either.
+const pw = (b, k) => String(b[k] ?? b[k.replace("Password", "Pin").replace(/^password$/, "pin")] ?? "");
 
 async function issueSession(settings, env) {
   return signSession(settings.session_key, { role: "staff", exp: now(env) + SESSION_TTL_MS });
@@ -202,6 +243,21 @@ async function route(request, env, url) {
   const settings = await getSettings(db);
 
   // ---------- Public ----------
+  if (path === "/api/logo" && method === "GET") {
+    const row = await db.prepare("SELECT type, data FROM logo WHERE id = 1").first();
+    if (!row) return new Response("No logo", { status: 404, headers: { "cache-control": "no-store" } });
+    return new Response(Uint8Array.from(atob(row.data), (c) => c.charCodeAt(0)), {
+      headers: {
+        "content-type": row.type,
+        // The page asks for /api/logo?v=<version>, so a new logo is a new address: cache hard.
+        "cache-control": "public, max-age=31536000, immutable",
+        "x-content-type-options": "nosniff",
+        "content-security-policy": "default-src 'none'; sandbox",
+        "content-disposition": "inline",
+      },
+    });
+  }
+
   if (path === "/api/info" && method === "GET") {
     return json(settings ? publicSettings(settings) : { configured: false, setupCodeRequired: !!env.SETUP_CODE });
   }
@@ -213,8 +269,7 @@ async function route(request, env, url) {
       throw new HttpError(403, "The setup code is wrong.");
     }
     const shop = validateShopFields(b);
-    const pin = validatePin(b.pin);
-    const { salt, hash } = await hashPin(pin);
+    const { salt, hash } = await hashPin(validatePassword(pw(b, "password")));
     const session_key = randomId() + randomId();
     // One transaction. If two people set up at the same moment, the second fails on the primary key.
     const values = { session_key, ...shop, pin_salt: salt, pin_hash: hash };
@@ -235,7 +290,11 @@ async function route(request, env, url) {
     const b = await body(request);
     const id = String(b.id || cookieCard(request));
     const card = id ? await db.prepare("SELECT * FROM cards WHERE id = ?").bind(id).first() : null;
-    if (!card) throw new HttpError(404, "We couldn't find a card on this phone. Please ask at the till.", "no_card");
+    if (!card) {
+      // Card deleted (or never existed): also clear the backup cookie so the phone starts fresh.
+      return json({ error: "We couldn't find a card on this phone. Please ask at the till.", code: "no_card" }, 404,
+        { "set-cookie": `${COOKIE}=; Path=/api; Max-Age=0; HttpOnly; SameSite=Lax` });
+    }
     await db.prepare("UPDATE cards SET last_seen = ? WHERE id = ?").bind(t, card.id).run();
     return json({ id: card.id, ...cardView(card, settings) }, 200, { "set-cookie": cardCookie(card.id, url) });
   }
@@ -289,17 +348,19 @@ async function route(request, env, url) {
     if (!settings) throw new HttpError(409, "This café has not been set up yet.", "not_configured");
     const key = await clientKey(request);
     if (await checkLock(db, key, LOCK_AFTER, t) || await checkLock(db, "global", GLOBAL_LOCK_AFTER, t)) {
-      throw new HttpError(429, "Too many wrong PINs. Please wait 15 minutes and try again.", "locked");
+      throw new HttpError(429, "Too many wrong passwords. Please wait 15 minutes and try again.", "locked");
     }
     const b = await body(request);
-    const { hash } = await hashPin(String(b.pin || ""), settings.pin_salt);
+    const given = pw(b, "password");
+    const { hash } = given.length <= 128 ? await hashPin(given, settings.pin_salt) : { hash: "" };
     if (!timingSafeEqual(hash, settings.pin_hash)) {
       await recordFail(db, key, t);
       await recordFail(db, "global", t);
-      throw new HttpError(401, "That PIN isn't right.", "bad_pin");
+      throw new HttpError(401, "That password isn't right.", "bad_pin");
     }
     await db.prepare("DELETE FROM login_fail WHERE k = ?").bind(key).run();
-    return json({ token: await issueSession(settings, env) });
+    // "weak" nudges cafés still on an old 6-digit PIN to change it.
+    return json({ token: await issueSession(settings, env), weak: given.length < MIN_PASSWORD });
   }
 
   // ---------- Staff only ----------
@@ -320,6 +381,14 @@ async function route(request, env, url) {
     if (m && method === "GET") {
       const card = await findByShort(db, decodeURIComponent(m[1]));
       return json({ id: card.status === "active" ? card.id : null, note: card.note, created: card.created, last_seen: card.last_seen, ...cardView(card, settings) });
+    }
+    if (m && method === "DELETE") {
+      // Removes the card completely (also how you'd handle a GDPR erasure request).
+      // The activity log keeps a "deleted" line with the short code, which isn't personal data.
+      const card = await findByShort(db, decodeURIComponent(m[1]));
+      await db.prepare("DELETE FROM cards WHERE id = ?").bind(card.id).run();
+      await logEvent(db, t, "deleted", card.short, card.stamps, 0);
+      return json({ deleted: true, short: formatShortCode(card.short), stamps: card.stamps });
     }
 
     m = path.match(/^\/api\/staff\/cards\/([^/]+)\/replace$/);
@@ -386,20 +455,38 @@ async function route(request, env, url) {
       });
     }
 
+    if (path === "/api/staff/logout-all" && method === "POST") {
+      // New signing key = every staff session (including this one) stops working at once.
+      // No password needed: anyone logged in may do it, and a thief who does it locks themselves out too.
+      await putSettings(db, { session_key: randomId() + randomId() });
+      await logEvent(db, t, "logged_out_all", null, null, null);
+      return json({ ok: true });
+    }
+
     if (path === "/api/staff/settings" && method === "POST") {
       const b = await body(request);
-      const { hash } = await hashPin(String(b.currentPin || ""), settings.pin_salt);
-      if (!timingSafeEqual(hash, settings.pin_hash)) throw new HttpError(401, "Current PIN isn't right.", "bad_pin");
+      const current = pw(b, "currentPassword");
+      const { hash } = current.length <= 128 ? await hashPin(current, settings.pin_salt) : { hash: "" };
+      if (!timingSafeEqual(hash, settings.pin_hash)) throw new HttpError(401, "Current password isn't right.", "bad_pin");
       const changes = validateShopFields(b, true);
-      if (b.newPin) {
-        const p = validatePin(b.newPin);
-        const h = await hashPin(p);
+      const newPassword = pw(b, "newPassword");
+      if (newPassword) {
+        const h = await hashPin(validatePassword(newPassword));
         changes.pin_salt = h.salt;
         changes.pin_hash = h.hash;
         changes.session_key = randomId() + randomId(); // logs every other phone out
       }
+      if (b.logo) {
+        const logo = decodeLogo(b.logo);
+        await db.prepare("INSERT INTO logo (id, type, data, v) VALUES (1, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET type = excluded.type, data = excluded.data, v = excluded.v")
+          .bind(logo.type, logo.base64, t).run();
+        changes.logo_v = t;
+      } else if (b.removeLogo) {
+        await db.prepare("DELETE FROM logo WHERE id = 1").run();
+        await db.prepare("DELETE FROM settings WHERE k = 'logo_v'").run();
+      }
       await putSettings(db, changes);
-      await logEvent(db, t, b.newPin ? "pin_changed" : "settings", null, null, null);
+      await logEvent(db, t, newPassword ? "password_changed" : "settings", null, null, null);
       const s = await getSettings(db);
       return json({ ...publicSettings(s), token: await issueSession(s, env) });
     }

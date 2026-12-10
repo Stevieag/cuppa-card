@@ -50,8 +50,85 @@ export function store(key, value) {
   } catch { return null; }
 }
 
-export function setAccent(colour) {
-  if (colour && /^#[0-9a-fA-F]{6}$/.test(colour)) document.documentElement.style.setProperty("--accent", colour);
+// ---- Brand palette with built-in readability ----
+// The café picks a main colour and a background. Text and button-label colours are then chosen
+// automatically for strong contrast (WCAG), so no palette can make the card hard to read.
+const hex = (c) => /^#[0-9a-fA-F]{6}$/.test(c || "");
+const rgb = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+const toHex = (a) => "#" + a.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, "0")).join("");
+export const mix = (a, b, t) => toHex(rgb(a).map((v, i) => v + (rgb(b)[i] - v) * t));
+export function luminance(c) {
+  const [r, g, b] = rgb(c).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+export function contrast(a, b) {
+  const [x, y] = [luminance(a), luminance(b)].sort((m, n) => n - m);
+  return (x + 0.05) / (y + 0.05);
+}
+export function themeFor(colour, bg) {
+  const accent = hex(colour) ? colour : "#6b4226";
+  const back = hex(bg) ? bg : "#fbf7f1";
+  const dark = luminance(back) < 0.18;
+  const ink = dark ? "#f7f3ee" : "#221a14";
+  const card = dark ? mix(back, "#ffffff", 0.07) : "#ffffff";
+  let muted = dark ? "#cfc7bd" : "#62564c";
+  if (contrast(muted, card) < 4.5) muted = ink;
+  return {
+    "--accent": accent,
+    "--bg": back,
+    "--card": card,
+    "--ink": ink,
+    "--muted": muted,
+    "--line": dark ? mix(back, "#ffffff", 0.25) : mix(back, "#000000", 0.1),
+    // Label on a main-colour button: whichever of white or near-black reads better.
+    "--on-accent": contrast(accent, "#ffffff") >= contrast(accent, "#111111") ? "#ffffff" : "#111111",
+    // Main colour used as text (headings, counts): only if it's readable on the background.
+    "--accent-text": contrast(accent, card) >= 3 && contrast(accent, back) >= 3 ? accent : ink,
+  };
+}
+export function setTheme(info) {
+  const t = themeFor(info && info.colour, info && info.bg);
+  for (const [k, v] of Object.entries(t)) document.documentElement.style.setProperty(k, v);
+}
+/** Café name with its logo (or a coloured dot if there's no logo). */
+export function brand(info, extra) {
+  const mark = info && info.logo
+    ? el("img", { class: "logo", src: `/api/logo?v=${info.logo}`, alt: "" })
+    : el("span", { class: "dot" });
+  return el("div", { class: "brand" }, mark, info ? info.name : "Loyalty card", extra || null);
+}
+
+/** 26 stamps on a 6-for-free card: 4 ready, 2 towards the next. */
+export function progress(card) {
+  const ready = Math.floor(card.stamps / card.needed);
+  return { ready, towards: card.stamps - ready * card.needed };
+}
+
+export function readyLabel(ready, reward) {
+  return ready === 1 ? `Free ${reward} ready!` : `${ready} free ${reward}s ready!`;
+}
+
+/** "4 free coffees ready, and 2 of 6 towards the next" */
+export function standing(card, reward) {
+  const { ready, towards } = progress(card);
+  const next = `${towards} of ${card.needed}`;
+  return ready ? `${ready} free ${reward}${ready === 1 ? "" : "s"} ready, and ${next} towards the next` : next;
+}
+
+/** Each letter bounces in turn, like a Mexican wave. Words stay together so lines wrap nicely.
+ *  (Delays are set through JS, which the Content-Security-Policy allows.) */
+export function dancing(text, cls = "") {
+  let i = 0;
+  const words = text.split(" ").map((w) => el("span", { class: "word" },
+    Array.from(w).map((ch) => {
+      const s = el("span", {}, ch);
+      s.style.animationDelay = `${(i++) * 0.08}s`;
+      return s;
+    })));
+  const node = el("div", { class: `dance ${cls}`.trim(), "aria-label": text, role: "text" });
+  words.forEach((w, n) => { if (n) node.append(" "); node.append(w); });
+  for (const s of node.querySelectorAll(".word")) s.setAttribute("aria-hidden", "true");
+  return node;
 }
 
 export function stampGrid(stamps, needed) {

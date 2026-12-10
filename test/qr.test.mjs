@@ -10,9 +10,21 @@ import { createRequire } from "node:module";
 import { qrSVG } from "../public/qr.js";
 
 const require = createRequire(import.meta.url);
-let sharp;
-try { sharp = require("sharp"); } catch { sharp = require("/opt/npm-tools/node_modules/sharp"); }
 const here = dirname(fileURLToPath(import.meta.url));
+
+// This check needs two optional tools: sharp (to draw the QR as a picture) and Python's OpenCV
+// (to read it back, like a phone camera would). If either is missing, skip rather than fail.
+//   npm install --no-save sharp && pip3 install opencv-python-headless
+function optional(name, paths) {
+  for (const p of paths) { try { return require(p); } catch {} }
+  return null;
+}
+const sharp = optional("sharp", ["sharp", "/opt/npm-tools/node_modules/sharp"]);
+let opencv = false;
+try { execFileSync("python3", ["-c", "import cv2"], { stdio: "ignore" }); opencv = true; } catch {}
+const skip = !sharp || !opencv
+  ? `needs ${[!sharp && "sharp (npm install --no-save sharp)", !opencv && "OpenCV (pip3 install opencv-python-headless)"].filter(Boolean).join(" and ")}`
+  : false;
 
 function rand(n) {
   const a = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
@@ -21,7 +33,7 @@ function rand(n) {
   return s;
 }
 
-test("QR codes decode back to the original text (many lengths)", async () => {
+test("QR codes decode back to the original text (many lengths)", { skip }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "qr-"));
   const samples = [
     "https://example.com/",

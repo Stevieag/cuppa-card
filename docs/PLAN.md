@@ -16,7 +16,7 @@ A digital loyalty stamp card that a small, non-technical café can run for free,
 | **Counter poster** QR just opens the card | It can't add anything, so it's safe to print. |
 | **Cloudflare Workers + D1**, not KV | D1 lets "use this code once" happen in a single step, so two phones can't both claim one code. KV can't guarantee that. Both are free. |
 | **One deployment per café**, open source (MIT) | Each café owns its data and its Cloudflare account. You're the author, not a service provider. That keeps GDPR and support simple. |
-| **No personal data** | Only random card IDs, stamp counts and an optional first-name note. Failed-PIN tracking keeps a hash of the IP address for 15 minutes, never the address itself. |
+| **No personal data** | Only random card IDs, stamp counts and an optional first-name note. Failed-login tracking keeps a hash of the IP address for 15 minutes, never the address itself. |
 | **Zero dependencies** | Even the QR generator is written in-house. No supply chain to patch, no CDN to fail. |
 
 ## Phases
@@ -24,7 +24,7 @@ A digital loyalty stamp card that a small, non-technical café can run for free,
 | Phase | What | Status |
 |---|---|---|
 | 1. Build | API, staff and customer pages, QR encoder, local mock-café server | Done |
-| 2. Test (automated) | 23 unit and API tests, plus a 13-step end-to-end test where a real browser plays staff and customers and every QR is read off the screen | Done, all passing |
+| 2. Test (automated) | 33 unit and API tests, plus a 13-step end-to-end test where a real browser plays staff and customers and every QR is read off the screen | Done, all passing |
 | 3. Mock café (Steve) | Run locally on the Mac, then deploy to your own Cloudflare account, and test with real phones (iPhone and Android) | **Next** |
 | 4. Pilot café 1 | Corner café: owner follows the setup sheet while you sit on your hands. Note every place they get stuck. | Planned |
 | 5. Fix and simplify | Rewrite the setup sheet and screens from the pilot notes | Planned |
@@ -48,10 +48,11 @@ A digital loyalty stamp card that a small, non-technical café can run for free,
 | Customer photographs a stamp code to reuse it | Single use, expires in 2 minutes | None |
 | Two phones scan one code at the same instant | The database only lets one claim win (tested) | None |
 | Someone takes the card-QR photo | They get the stamps, not money. Staff can replace the card, which kills the old one. | Accepted (it's a free coffee) |
-| Staff stamp their friends | Activity log with times, viewable under "Today" | No per-staff accounts (one shared PIN). Accepted for v1. |
-| Lost or stolen staff phone | Change the PIN in Settings, which logs out every phone | Thief has up to the time you notice |
-| PIN guessing | 5 wrong tries locks that phone for 15 minutes, 50 wrong tries in total locks everyone | Someone determined could lock staff out for 15 minutes. Rare, visible, recoverable. |
+| Staff stamp their friends | Activity log with times, viewable under "Today" | No per-staff accounts (one shared password). Accepted for v1. |
+| Lost or stolen staff phone | Settings → Log out every staff phone (or change the password) | Thief has up to the time you notice |
+| Password guessing | 10+ character password; 5 wrong tries locks that address for 15 minutes, 200 in total locks everyone | Guessing is hopeless. Someone with hundreds of addresses could still lock staff out for 15 minutes. Rare, visible, recoverable. |
 | A stranger runs first-time setup before the owner | Do setup straight after deploying, or set a `SETUP_CODE` secret | Short window if not done |
 | Cloudflare account taken over | Owner turns on 2-factor login on Cloudflare | Owner's responsibility (in the setup sheet) |
+| Customer scans with a scanner app (e.g. iPhone Code Scanner) instead of the Camera app | Those apps open their own mini browser, which can't see the saved card. Join screen, stamp screen, poster and the "no card" page all say "use your Camera app", and the stamp code stays valid for a rescan. Found in Steve's own testing. | Some customers will still do it once |
 | Paper and digital both stamped | Staff mark the paper card "digital" when moving it across | Relies on staff habit |
 | Free tier runs out | A busy café uses roughly 1 to 5% of the free limits (see the architecture notes) | None at café scale |

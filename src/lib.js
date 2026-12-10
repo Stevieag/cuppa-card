@@ -1,4 +1,4 @@
-// Small helpers: random IDs, PIN hashing, signed staff sessions. Uses Web Crypto only.
+// Small helpers: random IDs, password hashing, signed staff sessions. Uses Web Crypto only.
 
 const enc = new TextEncoder();
 
@@ -41,9 +41,8 @@ export function formatShortCode(s) {
 
 /**
  * PBKDF2-SHA256, 10,000 rounds (about 2 ms). Kept low on purpose: the Workers free plan allows
- * 10 ms of CPU per request. A 6-12 digit PIN can't be made safe by slow hashing alone (there are
- * only a million 6-digit PINs), so the real protection is the login lockout and keeping the
- * database private. Use a longer PIN if you want more margin.
+ * 10 ms of CPU per request. The real protection is a long staff password (10+ characters) plus the
+ * login lockout; slow hashing only matters if the database itself leaks.
  */
 export const PIN_ITERATIONS = 10000;
 export async function hashPin(pin, saltB64) {

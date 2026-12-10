@@ -30,6 +30,8 @@ export const SCHEMA = [
     n INTEGER,
     stamps_after INTEGER
   )`,
+  // One row: the café logo (PNG/JPEG/WebP, base64). Kept out of settings so it isn't read on every request.
+  `CREATE TABLE IF NOT EXISTS logo (id INTEGER PRIMARY KEY CHECK (id = 1), type TEXT NOT NULL, data TEXT NOT NULL, v INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS login_fail (k TEXT PRIMARY KEY, count INTEGER NOT NULL, until INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS events_at ON events(at)`,
   `CREATE INDEX IF NOT EXISTS tokens_expires ON tokens(expires)`,

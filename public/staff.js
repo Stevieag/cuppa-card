@@ -1,5 +1,5 @@
 // Staff (vendor) page: set up the café, add stamps, give a free one, sign up customers, find cards.
-import { el, show, api, store, setAccent, stampGrid, banner } from "./common.js";
+import { el, show, api, store, setTheme, brand, mix, stampGrid, banner, progress, standing } from "./common.js";
 import { qrSVG } from "./qr.js";
 
 const app = document.getElementById("app");
@@ -21,7 +21,7 @@ function back(label = "Back") {
 }
 
 function header() {
-  return el("div", { class: "brand" }, el("span", { class: "dot" }), info ? info.name : "Loyalty card", el("span", { class: "muted small" }, " · staff"));
+  return brand(info, el("span", { class: "muted small" }, " · staff"));
 }
 
 async function call(path, opts = {}) {
@@ -41,6 +41,9 @@ async function keepAwake() {
   } catch { return () => {}; }
 }
 
+const PASSWORD_HINT = "Three random words is easy to type and very hard to guess, like kettle-orange-bench. Each phone only asks once a month, and your phone can save it.";
+const WEAK_KEY = "cuppa_weak";
+
 // ---------- Setup ----------
 function setup(error) {
   const f = {};
@@ -49,23 +52,23 @@ function setup(error) {
   f.reward = el("input", { id: "reward", value: "coffee", maxlength: 40 });
   f.needed = el("input", { id: "needed", type: "number", inputmode: "numeric", value: "10", min: 2, max: 30 });
   f.colour = el("input", { id: "colour", type: "color", value: "#6b4226" });
-  f.pin = el("input", { id: "pin", type: "password", inputmode: "numeric", autocomplete: "new-password", maxlength: 12 });
-  f.pin2 = el("input", { id: "pin2", type: "password", inputmode: "numeric", autocomplete: "new-password", maxlength: 12 });
+  f.pin = el("input", { id: "pin", type: "password", autocomplete: "new-password", autocapitalize: "off", maxlength: 128 });
+  f.pin2 = el("input", { id: "pin2", type: "password", autocomplete: "new-password", autocapitalize: "off", maxlength: 128 });
   f.code = el("input", { id: "setupcode", autocomplete: "off" });
   const msg = el("div");
   if (error) msg.append(banner("bad", error));
 
   const submit = async () => {
     msg.replaceChildren();
-    if (f.pin.value !== f.pin2.value) return msg.append(banner("bad", "The two PINs don't match."));
+    if (f.pin.value !== f.pin2.value) return msg.append(banner("bad", "The two passwords don't match."));
     try {
       const r = await api("/api/setup", { method: "POST", body: {
         name: f.name.value, reward: f.reward.value, needed: Number(f.needed.value),
-        colour: f.colour.value, pin: f.pin.value, setupCode: f.code.value,
+        colour: f.colour.value, password: f.pin.value, setupCode: f.code.value,
       } });
       token = r.token; store(TOKEN_KEY, token);
-      info = { configured: true, name: r.name, reward: r.reward, needed: r.needed, colour: r.colour };
-      setAccent(info.colour);
+      info = { configured: true, name: r.name, reward: r.reward, needed: r.needed, colour: r.colour, bg: r.bg, logo: r.logo };
+      setTheme(info);
       home(banner("good", "All set up. You're ready to go."));
     } catch (e) { msg.append(banner("bad", e.message)); }
   };
@@ -78,8 +81,8 @@ function setup(error) {
       field("What's the free reward?", f.reward, "One word works best: coffee, breakfast, cake."),
       field("Stamps needed for a free one", f.needed),
       field("Card colour", f.colour),
-      field("Staff PIN (6 to 12 digits)", f.pin, "Staff type this once on each phone. Don't use a birthday."),
-      field("Type the PIN again", f.pin2),
+      field("Staff password (at least 10 characters)", f.pin, PASSWORD_HINT),
+      field("Type the password again", f.pin2),
       info && info.setupCodeRequired ? field("Setup code", f.code, "From whoever installed this for you.") : null,
     ),
     msg,
@@ -90,21 +93,24 @@ function setup(error) {
 // ---------- Login ----------
 function login(error) {
   halt();
-  const pin = el("input", { id: "pin", type: "password", inputmode: "numeric", autocomplete: "current-password", maxlength: 12 });
+  const pin = el("input", { id: "pin", type: "password", autocomplete: "current-password", autocapitalize: "off", maxlength: 128 });
   const msg = el("div");
   if (error) msg.append(banner("bad", error));
   const go = async () => {
     msg.replaceChildren();
     try {
-      token = (await api("/api/staff/login", { method: "POST", body: { pin: pin.value } })).token;
+      const r = await api("/api/staff/login", { method: "POST", body: { password: pin.value } });
+      token = r.token;
       store(TOKEN_KEY, token);
+      store(WEAK_KEY, r.weak ? "1" : null);
       home();
     } catch (e) { msg.append(banner("bad", e.message)); pin.value = ""; }
   };
   pin.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
   show(app, header(), el("h1", {}, "Staff log in"),
-    el("div", { class: "panel" }, el("label", { for: "pin" }, "Staff PIN"), pin,
-      el("p", { class: "muted small" }, "This phone will stay logged in for 30 days.")),
+    el("div", { class: "panel" }, el("label", { for: "pin" }, "Staff password"), pin,
+      el("p", { class: "muted small" }, "This phone will stay logged in for 30 days."),
+      el("p", { class: "muted small" }, "Forgotten it? Whoever set up the loyalty card can reset it. The steps are in the setup sheet.")),
     msg, el("button", { onclick: go }, "Log in"));
   pin.focus();
 }
@@ -113,7 +119,10 @@ function login(error) {
 function home(note) {
   halt();
   if (!token) return login();
-  show(app, header(), note,
+  const weak = store(WEAK_KEY) ? el("div", { class: "banner bad", role: "alert" },
+    "Your staff password is a short PIN, which can be guessed. ",
+    el("a", { href: "#", onclick: (e) => { e.preventDefault(); settings(); } }, "Change it in Settings"), ".") : null;
+  show(app, header(), note, weak,
     el("div", { class: "menu" },
       el("button", { class: "wide", onclick: () => stampScreen() }, "Add stamps"),
       el("button", { class: "wide", onclick: () => showCode("redeem") }, `Free ${info.reward}`),
@@ -159,7 +168,7 @@ async function showCode(kind, n) {
     : `${n} stamp${n === 1 ? "" : "s"}: customer scans this`;
   show(app, header(), el("h1", { class: "centre" }, title), qrBox(url),
     el("div", { class: "timer" }, bar), status,
-    el("p", { class: "muted small centre" }, "They point their phone camera at the code and tap the link."),
+    el("p", { class: "muted small centre" }, "They point their phone's Camera app at the code and tap the link. Not a scanner app: those can't see their card."),
     back("Cancel"));
 
   const release = await keepAwake();
@@ -183,10 +192,10 @@ async function showCode(kind, n) {
 function codeUsed(s) {
   const c = s.result.card;
   const msg = s.kind === "redeem"
-    ? `Free ${info.reward} claimed on card ${c.short}. Hand it over! They now have ${c.stamps} of ${c.needed}.`
-    : `Added ${s.result.added} to card ${c.short}. They now have ${c.stamps} of ${c.needed}.`;
+    ? `Free ${info.reward} claimed on card ${c.short}. Hand it over! They now have ${standing(c, info.reward)}.`
+    : `Added ${s.result.added} to card ${c.short}. They now have ${standing(c, info.reward)}.`;
   show(app, header(), el("h1", { class: "centre" }, "✓ Done"), banner("good", msg),
-    stampGrid(c.stamps, c.needed),
+    stampGrid(progress(c).towards, c.needed),
     el("button", { onclick: home }, "Back to start"));
 }
 
@@ -226,7 +235,7 @@ async function cardQR(c, isNew) {
     el("div", { class: "shortcode", id: "shortcode" }, c.short),
     el("div", { class: "panel" },
       el("ol", {},
-        el("li", {}, "Customer scans this with their phone camera."),
+        el("li", {}, "Customer points their phone's ", el("strong", {}, "Camera app"), " at this and taps the link. Not a QR scanner app."),
         el("li", {}, "Customer takes a photo of this screen. That's their backup."),
         el("li", {}, "Write ", el("strong", {}, c.short), " on the back of their paper card."))),
     status,
@@ -265,6 +274,14 @@ function cardDetail(c, note) {
       cardDetail({ ...c, ...r }, banner("good", `Card now has ${r.stamps} stamps.`)); }
     catch (e) { msg.replaceChildren(banner("bad", e.message)); }
   };
+  const remove = async () => {
+    const lost = c.stamps ? ` Their ${c.stamps} stamp${c.stamps === 1 ? "" : "s"} will be lost.` : "";
+    if (!confirm(`Delete card ${c.short} for good?${lost} Their phone and any photo of the card will stop working. This can't be undone.`)) return;
+    try {
+      const r = await call(`/api/staff/cards/${encodeURIComponent(c.short)}`, { method: "DELETE" });
+      home(banner("good", `Card ${r.short} deleted.`));
+    } catch (e) { msg.replaceChildren(banner("bad", e.message)); }
+  };
   const replace = async () => {
     if (!confirm(`Replace card ${c.short}? The old card and any photo of it will stop working. Their ${c.stamps} stamps move to the new card.`)) return;
     try { cardQR(await call(`/api/staff/cards/${encodeURIComponent(c.short)}/replace`, { method: "POST", body: {} }), true); }
@@ -273,8 +290,10 @@ function cardDetail(c, note) {
   const active = c.status === "active";
   show(app, header(), el("h1", {}, `Card ${c.short}`), msg,
     el("div", { class: "panel centre" },
-      el("div", { class: "count" }, String(c.stamps), el("small", {}, ` of ${c.needed}`)),
-      stampGrid(c.stamps, c.needed),
+      progress(c).ready ? el("p", {}, el("strong", {}, `${progress(c).ready} free ${info.reward}${progress(c).ready === 1 ? "" : "s"} ready`)) : null,
+      el("div", { class: "count" }, String(progress(c).towards), el("small", {}, ` of ${c.needed}`)),
+      stampGrid(progress(c).towards, c.needed),
+      el("p", { class: "muted small" }, `${c.stamps} stamps in total.`),
       c.note ? el("p", {}, `Note: ${c.note}`) : null,
       el("p", { class: "muted small" }, `Free ${info.reward}s claimed: ${c.redeemed}. Joined ${new Date(c.created).toLocaleDateString("en-GB")}.`),
       active ? null : el("p", {}, el("strong", {}, "This card has been replaced and no longer works."))),
@@ -283,6 +302,7 @@ function cardDetail(c, note) {
       el("button", { class: "secondary", onclick: () => adjust(-1) }, "Take 1 off"),
       el("button", { class: "secondary", onclick: () => adjust(1) }, "Add 1")) : null,
     active ? el("button", { class: "danger", onclick: replace }, "Lost or stolen: replace card") : null,
+    el("button", { class: "secondary", id: "delete-card", onclick: remove }, "Delete card"),
     back());
 }
 
@@ -291,7 +311,7 @@ async function today() {
   halt();
   let a;
   try { a = await call("/api/staff/activity"); } catch (e) { if (e.code !== "login") home(banner("bad", e.message)); return; }
-  const label = { stamp: "Stamps", redeem: `Free ${info.reward}`, new_card: "New card", replaced: "Replaced", adjust: "Fixed", setup: "Set up", settings: "Settings", pin_changed: "PIN changed" };
+  const label = { stamp: "Stamps", redeem: `Free ${info.reward}`, new_card: "New card", replaced: "Replaced", adjust: "Fixed", setup: "Set up", settings: "Settings", pin_changed: "PIN changed", password_changed: "Password changed", password_reset: "Password reset", logged_out_all: "All phones logged out", deleted: "Deleted" };
   show(app, header(), el("h1", {}, "Last 24 hours"),
     el("div", { class: "stats" },
       el("div", {}, el("b", {}, String(a.last24h.stamps)), "stamps"),
@@ -307,6 +327,90 @@ async function today() {
     back());
 }
 
+async function logoutAll() {
+  if (!confirm("Log out every staff phone, including this one? Everyone will need the staff password to log back in.")) return;
+  try {
+    await call("/api/staff/logout-all", { method: "POST", body: {} });
+    token = null; store(TOKEN_KEY, null);
+    login();
+    app.querySelector("h1")?.after(banner("good", "Every staff phone has been logged out."));
+  } catch (e) { if (e.code !== "login") home(banner("bad", e.message)); }
+}
+
+// ---------- Logo helpers ----------
+const LOGO_MAX_SIDE = 400;
+const LOGO_MAX_BYTES = 250 * 1024;
+
+function readImage(file) {
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onerror = () => reject(new Error("Couldn't read that picture."));
+    fr.onload = () => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error("Couldn't read that picture. Try a PNG or JPEG."));
+      img.src = fr.result; // data: URL (allowed by the page's security policy)
+    };
+    fr.readAsDataURL(file);
+  });
+}
+
+// Shrink to 400px and re-encode. Re-drawing also strips hidden photo data such as GPS location.
+function shrinkLogo(img) {
+  const scale = Math.min(1, LOGO_MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(img.naturalWidth * scale));
+  c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+  const g = c.getContext("2d");
+  g.drawImage(img, 0, 0, c.width, c.height);
+  const size = (u) => Math.ceil((u.length - u.indexOf(",") - 1) * 3 / 4);
+  let url = c.toDataURL("image/png");
+  if (size(url) > LOGO_MAX_BYTES) {
+    const webp = c.toDataURL("image/webp", 0.9);
+    if (webp.startsWith("data:image/webp") && size(webp) < size(url)) url = webp;
+  }
+  if (size(url) > LOGO_MAX_BYTES) {
+    // JPEG has no see-through parts, so paint a white background first.
+    const j = document.createElement("canvas"); j.width = c.width; j.height = c.height;
+    const jg = j.getContext("2d"); jg.fillStyle = "#ffffff"; jg.fillRect(0, 0, j.width, j.height); jg.drawImage(c, 0, 0);
+    url = j.toDataURL("image/jpeg", 0.85);
+  }
+  return { url, canvas: c };
+}
+
+// The logo's main colours, most common first, skipping near-white and see-through pixels.
+function logoColours(canvas, max = 5) {
+  const s = 64, c = document.createElement("canvas"); c.width = s; c.height = s;
+  const g = c.getContext("2d"); g.drawImage(canvas, 0, 0, s, s);
+  const px = g.getImageData(0, 0, s, s).data;
+  const buckets = new Map();
+  for (let i = 0; i < px.length; i += 4) {
+    const [r, gr, b, a] = [px[i], px[i + 1], px[i + 2], px[i + 3]];
+    if (a < 200 || Math.min(r, gr, b) > 232) continue;
+    const key = (r >> 4) << 8 | (gr >> 4) << 4 | (b >> 4);
+    const e = buckets.get(key) || { n: 0, r: 0, g: 0, b: 0 };
+    e.n++; e.r += r; e.g += gr; e.b += b; buckets.set(key, e);
+  }
+  const ranked = [...buckets.values()].sort((x, y) => y.n - x.n)
+    .map((e) => "#" + [e.r, e.g, e.b].map((v) => Math.round(v / e.n).toString(16).padStart(2, "0")).join(""));
+  const out = [];
+  const dist = (a, b) => Math.hypot(...[1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16) - parseInt(b.slice(i, i + 2), 16)));
+  for (const col of ranked) {
+    if (out.every((o) => dist(o, col) > 60)) out.push(col);
+    if (out.length === max) break;
+  }
+  return out;
+}
+
+function swatches(colours, onPick, label) {
+  return el("div", { class: "swatches", role: "group", "aria-label": label },
+    colours.map((col) => {
+      const b = el("button", { type: "button", class: "swatch", title: col, "aria-label": `Use ${col}`, onclick: () => onPick(col) });
+      b.style.background = col;
+      return b;
+    }));
+}
+
 // ---------- Settings ----------
 function settings() {
   halt();
@@ -315,19 +419,64 @@ function settings() {
     reward: el("input", { id: "s-reward", value: info.reward, maxlength: 40 }),
     needed: el("input", { id: "s-needed", type: "number", inputmode: "numeric", value: String(info.needed) }),
     colour: el("input", { id: "s-colour", type: "color", value: info.colour }),
-    newPin: el("input", { id: "s-newpin", type: "password", inputmode: "numeric", autocomplete: "new-password" }),
-    currentPin: el("input", { id: "s-pin", type: "password", inputmode: "numeric", autocomplete: "current-password" }),
+    bg: el("input", { id: "s-bg", type: "color", value: info.bg || "#fbf7f1" }),
+    logo: el("input", { id: "s-logo", type: "file", accept: "image/png,image/jpeg,image/webp,image/*" }),
+    newPin: el("input", { id: "s-newpin", type: "password", autocomplete: "new-password", autocapitalize: "off", maxlength: 128 }),
+    currentPin: el("input", { id: "s-pin", type: "password", autocomplete: "current-password", autocapitalize: "off", maxlength: 128 }),
   };
   const msg = el("div");
+  let newLogo = null, removeLogo = false;
+  const logoPreview = el("div", { class: "logo-preview" });
+  const logoSwatches = el("div");
+  const bgSwatches = el("div");
+  const preview = el("div", { class: "preview" });
+  const refresh = () => {
+    // Live preview of the palette, with readable text worked out automatically.
+    setTheme({ colour: f.colour.value, bg: f.bg.value });
+    bgSwatches.replaceChildren(el("p", { class: "muted small" }, "Suggested backgrounds:"),
+      swatches(["#ffffff", "#fbf7f1", mix(f.colour.value, "#ffffff", 0.9), mix(f.colour.value, "#000000", 0.75)],
+        (col) => { f.bg.value = col; refresh(); }, "Background suggestions"));
+    preview.replaceChildren(el("p", { class: "small muted" }, "Preview"),
+      el("div", { class: "count" }, "3", el("small", {}, ` of ${f.needed.value || info.needed}`)),
+      stampGrid(3, Math.max(2, Math.min(30, Number(f.needed.value) || info.needed))));
+  };
+  const showLogo = (src) => logoPreview.replaceChildren(src
+    ? el("img", { src, alt: "Logo preview", id: "logo-preview-img" })
+    : el("p", { class: "muted small" }, "No logo yet."));
+  showLogo(info.logo ? `/api/logo?v=${info.logo}` : null);
+  f.colour.addEventListener("input", refresh);
+  f.bg.addEventListener("input", refresh);
+  f.needed.addEventListener("input", refresh);
+  f.logo.addEventListener("change", async () => {
+    const file = f.logo.files && f.logo.files[0];
+    if (!file) return;
+    msg.replaceChildren();
+    try {
+      const { url, canvas } = shrinkLogo(await readImage(file));
+      newLogo = url; removeLogo = false;
+      showLogo(url);
+      const cols = logoColours(canvas);
+      logoSwatches.replaceChildren(cols.length
+        ? el("div", {}, el("p", { class: "muted small" }, "Colours from your logo. Tap one to use it as the main colour:"),
+            swatches(cols, (col) => { f.colour.value = col; refresh(); }, "Colours from logo"))
+        : "");
+    } catch (e) { msg.replaceChildren(banner("bad", e.message)); }
+  });
+  const removeBtn = el("button", { type: "button", class: "secondary", id: "remove-logo", onclick: () => {
+    newLogo = null; removeLogo = true; f.logo.value = ""; showLogo(null); logoSwatches.replaceChildren();
+  } }, "Remove logo");
+  const cancel = () => { setTheme(info); home(); };
   const save = async () => {
     try {
       const r = await call("/api/staff/settings", { method: "POST", body: {
-        name: f.name.value, reward: f.reward.value, needed: Number(f.needed.value), colour: f.colour.value,
-        newPin: f.newPin.value || undefined, currentPin: f.currentPin.value } });
+        name: f.name.value, reward: f.reward.value, needed: Number(f.needed.value), colour: f.colour.value, bg: f.bg.value,
+        logo: newLogo || undefined, removeLogo: removeLogo || undefined,
+        newPassword: f.newPin.value || undefined, currentPassword: f.currentPin.value } });
       token = r.token; store(TOKEN_KEY, token);
+      if (f.newPin.value) store(WEAK_KEY, null);
       info = { ...info, ...r };
-      setAccent(info.colour);
-      home(banner("good", f.newPin.value ? "Saved. Other staff phones will need the new PIN." : "Saved."));
+      setTheme(info);
+      home(banner("good", f.newPin.value ? "Saved. Other staff phones will need the new password." : "Saved."));
     } catch (e) { if (e.code !== "login") msg.replaceChildren(banner("bad", e.message)); }
   };
   const lbl = (id, text) => el("label", { for: id }, text);
@@ -337,14 +486,26 @@ function settings() {
       lbl("s-reward", "Free reward"), f.reward,
       lbl("s-needed", "Stamps needed"), f.needed,
       el("p", { class: "muted small" }, "Changing this affects every card straight away."),
-      lbl("s-colour", "Card colour"), f.colour,
-      lbl("s-newpin", "New staff PIN (leave blank to keep)"), f.newPin),
-    el("div", { class: "panel" }, lbl("s-pin", "Current PIN, to save changes"), f.currentPin),
+      lbl("s-newpin", "New staff password (leave blank to keep)"), f.newPin,
+      el("p", { class: "muted small" }, PASSWORD_HINT)),
+    el("div", { class: "panel" },
+      el("h2", {}, "Logo and colours"),
+      lbl("s-logo", "Logo"), logoPreview, f.logo, removeBtn,
+      el("p", { class: "muted small" }, "PNG or JPEG works best. It's shrunk to fit automatically."),
+      logoSwatches,
+      lbl("s-colour", "Main colour (buttons and stamps)"), f.colour,
+      lbl("s-bg", "Background colour"), f.bg, bgSwatches,
+      el("p", { class: "muted small" }, "Text colours are picked for you so the card is always easy to read."),
+      preview),
+    el("div", { class: "panel" }, lbl("s-pin", "Current password, to save changes"), f.currentPin),
     msg,
     el("button", { onclick: save }, "Save"),
     el("a", { class: "button secondary", href: "/poster", target: "_blank", rel: "noopener" }, "Print counter poster"),
     el("button", { class: "secondary", onclick: () => { token = null; store(TOKEN_KEY, null); login(); } }, "Log out this phone"),
-    back());
+    el("button", { class: "danger", id: "logout-all", onclick: logoutAll }, "Log out every staff phone"),
+    el("p", { class: "muted small" }, "Use this if a staff phone is lost or stolen, or someone has left. Every phone, this one included, will need the password again."),
+    el("button", { class: "secondary", onclick: cancel }, "Back"));
+  refresh();
 }
 
 // ---------- Start ----------
@@ -352,7 +513,7 @@ function settings() {
   try { info = await api("/api/info"); }
   catch (e) { return show(app, banner("bad", e.message), el("button", { onclick: () => location.reload() }, "Try again")); }
   if (!info.configured) return setup();
-  setAccent(info.colour);
+  setTheme(info);
   document.title = `Staff · ${info.name}`;
   token ? home() : login();
 })();

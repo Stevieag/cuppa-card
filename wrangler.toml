@@ -2,6 +2,12 @@ name = "cuppa-card"
 main = "src/worker.js"
 compatibility_date = "2025-06-01"
 
+# One public address only: https://cuppa-card.<your-subdomain>.workers.dev
+# Preview URLs are off because each deploy would otherwise get an extra public address
+# that talks to the same database, and a phone that joins on one can't see its card on another.
+workers_dev = true
+preview_urls = false
+
 # The pages in /public are served as static files (free, unlimited).
 # Anything under /api/ isn't a file, so it falls through to the Worker.
 [assets]
