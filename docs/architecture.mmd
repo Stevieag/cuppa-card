@@ -1,0 +1,23 @@
+flowchart LR
+  subgraph Counter["At the counter"]
+    Staff["Staff phone<br/>/staff<br/>(PIN, stays logged in 30 days)"]
+    Poster["Printed counter poster<br/>QR → /<br/>(view only, safe to print)"]
+  end
+  subgraph Customer["Customer's phone"]
+    Cam["Built-in camera app<br/>(no app to install)"]
+    Card["Card page /<br/>card ID in browser storage<br/>+ HttpOnly cookie"]
+    Photo["Photo of card QR<br/>(backup key)"]
+  end
+  subgraph CF["Cloudflare (free plan)"]
+    Assets["Static pages: card, staff, poster<br/>(served free, unlimited)"]
+    Worker["Worker /api/*<br/>stamps, redeem, cards, login"]
+    D1[("D1 database (SQLite)<br/>cards · one-off codes<br/>settings · activity log")]
+  end
+  Staff -- "1. make code (stamps / free coffee / new card)" --> Worker
+  Staff -. "shows QR on screen" .-> Cam
+  Poster -. "QR" .-> Cam
+  Photo -. "scan to restore" .-> Cam
+  Cam -- "opens /#s=code or /#c=card" --> Card
+  Card -- "2. claim code with card ID" --> Worker
+  Worker --> D1
+  Staff -- "3. polls: was it used?" --> Worker

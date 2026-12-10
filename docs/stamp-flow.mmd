@@ -1,0 +1,19 @@
+sequenceDiagram
+  autonumber
+  participant S as Staff phone
+  participant W as Worker (API)
+  participant DB as D1 database
+  participant C as Customer phone
+  S->>W: POST /api/staff/codes {stamp, 3} + staff session
+  W->>DB: save one-off code (expires in 2 min)
+  W-->>S: code
+  S->>S: show QR of /#s=code, start polling
+  C->>C: camera scans QR, opens card page
+  C->>W: POST /api/claim {card ID, code}
+  W->>DB: UPDATE code SET used WHERE unused AND not expired
+  Note over W,DB: Only one claim can win. A second scan<br/>by anyone else gets "already used".
+  W->>DB: add 3 stamps, log event
+  W-->>C: "3 stamps added", 5 of 10
+  S->>W: GET /api/staff/codes/code
+  W-->>S: used: card K7QM-4TXP now 5 of 10
+  S->>S: green tick for staff

@@ -1,0 +1,21 @@
+name = "cuppa-card"
+main = "src/worker.js"
+compatibility_date = "2025-06-01"
+
+# The pages in /public are served as static files (free, unlimited).
+# Anything under /api/ isn't a file, so it falls through to the Worker.
+[assets]
+directory = "./public"
+binding = "ASSETS"
+html_handling = "auto-trailing-slash"
+
+# Cloudflare D1 (SQLite). Free tier: 5 GB, 5 million reads and 100,000 writes a day.
+# If wrangler asks for a database_id, run:  npx wrangler d1 create cuppa-card
+# and paste the id it prints on the line below.
+[[d1_databases]]
+binding = "DB"
+database_name = "cuppa-card"
+# database_id = "paste-id-here"
+
+# Optional: require a code before anyone can run first-time setup.
+# Set it with:  npx wrangler secret put SETUP_CODE
