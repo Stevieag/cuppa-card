@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.2.1 (December 2026)
+- Fix: a card that's exactly full now shows **10 of 10, card full**, until the reward is claimed. Before, it showed an empty "0 of 10" underneath the "Free coffee ready!" banner, which looked as if the stamps had vanished. The staff screens match.
+
 ## v1.2.0 (December 2026)
 - **Daily limit:** optional "most stamps a card can get in any 24 hours" (Settings). It's a rolling 24 hours, not per calendar day. Over the limit, nothing is added, the code stays usable by others, and both phones say why. Staff can still make an exception with Find a card → Add 1.
 - Setup guide: a note for licensed premises.

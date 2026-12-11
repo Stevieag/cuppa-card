@@ -20,7 +20,7 @@ function header() {
 }
 
 function cardPanel(card, note) {
-  const { ready, towards } = progress(card);
+  const { ready, towards, full, shown } = progress(card);
   const left = card.needed - towards;
   return [
     header(card),
@@ -29,10 +29,10 @@ function cardPanel(card, note) {
       dancing(readyLabel(ready, card.reward)),
       el("p", {}, ready === 1 ? "Ask at the till to claim it." : "Ask at the till to claim one.")) : null,
     el("div", { class: "panel centre" },
-      ready ? el("p", { class: "muted" }, "Towards your next one") : null,
-      el("div", { class: "count" }, String(towards), el("small", {}, ` of ${card.needed}`)),
-      stampGrid(towards, card.needed),
-      el("p", {}, `${left} more for ${ready ? "another" : "a"} free ${card.reward}.`),
+      ready && !full ? el("p", { class: "muted" }, "Towards your next one") : null,
+      el("div", { class: "count" }, String(shown), el("small", {}, ` of ${card.needed}`)),
+      stampGrid(shown, card.needed),
+      el("p", {}, full ? `Card full! Ask at the till for your free ${card.reward}.` : `${left} more for ${ready ? "another" : "a"} free ${card.reward}.`),
       card.redeemed ? el("p", { class: "muted small" }, `Free ${card.reward}s so far: ${card.redeemed}`) : null,
     ),
     el("div", { class: "panel" },

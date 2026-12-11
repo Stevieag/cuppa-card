@@ -171,6 +171,20 @@ try {
   await staff.page.click("text=Done"); await clean(staff.page, "Done");
   ok("26 stamps: dancing '2 free coffees ready!' with 6 of 10 towards the next");
 
+  // 6c. Exactly full (10 of 10): shows a full card until claimed, never an empty "0 of 10"
+  const exact = await newPhone("exact");
+  await staff.page.click("text=New customer");
+  await staff.page.fill("#start", "10");
+  await staff.page.click("#make-card");
+  await exact.page.goto(await readQR(staff.page));
+  await exact.page.waitForSelector('.ready .dance[aria-label="Free coffee ready!"]');
+  assert.equal(await exact.page.textContent(".count"), "10 of 10");
+  assert.equal(await exact.page.locator(".stamp.on").count(), 10);
+  await exact.page.waitForSelector("text=Card full! Ask at the till for your free coffee.");
+  assert.equal(await exact.page.locator("text=Towards your next one").count(), 0);
+  await staff.page.click("text=Done"); await clean(staff.page, "Done");
+  ok("exactly full card shows 10 of 10 and 'Card full', not an empty 0 of 10");
+
   // 7. Counter poster QR just shows the card
   await staff.page.goto(`${base}/poster`);
   await staff.page.waitForSelector(".qr");
