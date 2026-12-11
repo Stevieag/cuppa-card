@@ -1,7 +1,7 @@
 // The palette can never produce hard-to-read text: checked with WCAG contrast ratios.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { themeFor, contrast } from "../public/common.js";
+import { themeFor, contrast, progress, standing } from "../public/common.js";
 
 const palettes = [
   ["#6b4226", "#fbf7f1"], // default brown on cream
@@ -30,4 +30,13 @@ test("yellow main colour on white: headings fall back to dark text, buttons get 
   const t = themeFor("#f2c14e", "#ffffff");
   assert.notEqual(t["--accent-text"], "#f2c14e");
   assert.equal(t["--on-accent"], "#111111");
+});
+
+test("progress: an exactly full card shows full, not an empty '0 of 10'", () => {
+  assert.deepEqual(progress({ stamps: 10, needed: 10 }), { ready: 1, towards: 0, full: true, shown: 10 });
+  assert.deepEqual(progress({ stamps: 9, needed: 10 }), { ready: 0, towards: 9, full: false, shown: 9 });
+  assert.deepEqual(progress({ stamps: 11, needed: 10 }), { ready: 1, towards: 1, full: false, shown: 1 });
+  assert.deepEqual(progress({ stamps: 0, needed: 10 }), { ready: 0, towards: 0, full: false, shown: 0 });
+  assert.equal(standing({ stamps: 10, needed: 10 }, "coffee"), "1 free coffee ready");
+  assert.equal(standing({ stamps: 26, needed: 6 }, "breakfast"), "4 free breakfasts ready, and 2 of 6 towards the next");
 });

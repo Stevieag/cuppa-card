@@ -101,7 +101,11 @@ export function brand(info, extra) {
 /** 26 stamps on a 6-for-free card: 4 ready, 2 towards the next. */
 export function progress(card) {
   const ready = Math.floor(card.stamps / card.needed);
-  return { ready, towards: card.stamps - ready * card.needed };
+  const towards = card.stamps - ready * card.needed;
+  // A card that's exactly full shows as full (10 of 10) until the reward is claimed,
+  // rather than an empty "0 of 10", which looks as if the stamps vanished.
+  const full = ready > 0 && towards === 0;
+  return { ready, towards, full, shown: full ? card.needed : towards };
 }
 
 export function readyLabel(ready, reward) {
@@ -110,9 +114,11 @@ export function readyLabel(ready, reward) {
 
 /** "4 free coffees ready, and 2 of 6 towards the next" */
 export function standing(card, reward) {
-  const { ready, towards } = progress(card);
+  const { ready, towards, full } = progress(card);
   const next = `${towards} of ${card.needed}`;
-  return ready ? `${ready} free ${reward}${ready === 1 ? "" : "s"} ready, and ${next} towards the next` : next;
+  if (!ready) return next;
+  const readyText = `${ready} free ${reward}${ready === 1 ? "" : "s"} ready`;
+  return full ? readyText : `${readyText}, and ${next} towards the next`;
 }
 
 /** Each letter bounces in turn, like a Mexican wave. Words stay together so lines wrap nicely.

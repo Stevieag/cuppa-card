@@ -198,7 +198,7 @@ function codeUsed(s) {
     ? `Free ${info.reward} claimed on card ${c.short}. Hand it over! They now have ${standing(c, info.reward)}.`
     : `Added ${s.result.added} to card ${c.short}. They now have ${standing(c, info.reward)}.`;
   show(app, header(), el("h1", { class: "centre" }, "✓ Done"), banner("good", msg),
-    stampGrid(progress(c).towards, c.needed),
+    stampGrid(progress(c).shown, c.needed),
     el("button", { onclick: () => home() }, "Back to start"));
 }
 
@@ -302,8 +302,8 @@ function cardDetail(c, note) {
   show(app, header(), el("h1", {}, `Card ${c.short}`), msg,
     el("div", { class: "panel centre" },
       progress(c).ready ? el("p", {}, el("strong", {}, `${progress(c).ready} free ${info.reward}${progress(c).ready === 1 ? "" : "s"} ready`)) : null,
-      el("div", { class: "count" }, String(progress(c).towards), el("small", {}, ` of ${c.needed}`)),
-      stampGrid(progress(c).towards, c.needed),
+      el("div", { class: "count" }, String(progress(c).shown), el("small", {}, ` of ${c.needed}`)),
+      stampGrid(progress(c).shown, c.needed),
       el("p", { class: "muted small" }, `${c.stamps} stamps in total.`),
       c.note ? el("p", {}, `Note: ${c.note}`) : null,
       el("p", { class: "muted small" }, `Free ${info.reward}s claimed: ${c.redeemed}. Joined ${new Date(c.created).toLocaleDateString("en-GB")}.`),
