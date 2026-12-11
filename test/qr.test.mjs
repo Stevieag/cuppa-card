@@ -37,8 +37,8 @@ test("QR codes decode back to the original text (many lengths)", { skip }, async
   const dir = mkdtempSync(join(tmpdir(), "qr-"));
   const samples = [
     "https://example.com/",
-    "https://cuppa.example.workers.dev/#c=" + rand(22),
-    "https://cuppa.example.workers.dev/#s=" + rand(22),
+    "https://reward.example.workers.dev/#c=" + rand(22),
+    "https://reward.example.workers.dev/#s=" + rand(22),
     "https://a-much-longer-cafe-name.someone.workers.dev/#c=" + rand(22),
     "Café ☕ ünïcode",
   ];

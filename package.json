@@ -1,7 +1,7 @@
 {
-  "name": "cuppa-card",
-  "version": "0.1.0",
-  "description": "A simple QR loyalty stamp card for independent caf\u00e9s. Runs free on Cloudflare.",
+  "name": "reward-card",
+  "version": "1.1.0",
+  "description": "A simple QR loyalty stamp card for independent cafés and shops. Runs free on Cloudflare.",
   "type": "module",
   "license": "MIT",
   "private": true,

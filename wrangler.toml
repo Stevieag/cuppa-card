@@ -1,8 +1,8 @@
-name = "cuppa-card"
+name = "reward-card"
 main = "src/worker.js"
 compatibility_date = "2025-06-01"
 
-# One public address only: https://cuppa-card.<your-subdomain>.workers.dev
+# One public address only: https://reward-card.<your-subdomain>.workers.dev
 # Preview URLs are off because each deploy would otherwise get an extra public address
 # that talks to the same database, and a phone that joins on one can't see its card on another.
 workers_dev = true
@@ -16,11 +16,11 @@ binding = "ASSETS"
 html_handling = "auto-trailing-slash"
 
 # Cloudflare D1 (SQLite). Free tier: 5 GB, 5 million reads and 100,000 writes a day.
-# If wrangler asks for a database_id, run:  npx wrangler d1 create cuppa-card
+# If wrangler asks for a database_id, run:  npx wrangler d1 create reward-card
 # and paste the id it prints on the line below.
 [[d1_databases]]
 binding = "DB"
-database_name = "cuppa-card"
+database_name = "reward-card"
 # database_id = "paste-id-here"
 
 # Optional: require a code before anyone can run first-time setup.

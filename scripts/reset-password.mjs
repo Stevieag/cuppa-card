@@ -6,9 +6,11 @@
 //   npm run reset-password -- --cloudflare    the live café on Cloudflare (needs `npx wrangler login`)
 //   npm run logout-all                        just log every staff phone out, keep the password
 //   npm run logout-all -- --cloudflare        same, on the live café
+//   add --db=<name> if the café's database isn't the one named in wrangler.toml
 //
 // A password reset also logs every staff phone out and clears any lockout from wrong guesses.
 import { createInterface } from "node:readline";
+import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -47,6 +49,18 @@ export function logoutSQL(now = Date.now()) {
   ];
 }
 
+/** The café's D1 database: --db=<name> if given, otherwise database_name from wrangler.toml. */
+export function databaseName(argv = process.argv, toml = null) {
+  const flag = argv.find((a) => a.startsWith("--db="));
+  const name = flag ? flag.slice(5) : (() => {
+    const text = toml ?? readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "wrangler.toml"), "utf8");
+    const m = text.match(/^database_name\s*=\s*"([^"]+)"/m);
+    return m ? m[1] : "";
+  })();
+  if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(name)) throw new Error(`"${name}" doesn't look like a database name.`);
+  return name;
+}
+
 function ask(question, hidden) {
   const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
   if (hidden) rl._writeToOutput = (s) => { if (s.includes(question)) process.stdout.write(s); };
@@ -72,7 +86,9 @@ async function main() {
   }
 
   if (cloud) {
-    const r = spawnSync("npx", ["wrangler", "d1", "execute", "cuppa-card", "--remote", "--command", sql.join("; ")], { stdio: "inherit" });
+    const db = databaseName();
+    console.log(`Database: ${db}`);
+    const r = spawnSync("npx", ["wrangler", "d1", "execute", db, "--remote", "--command", sql.join("; ")], { stdio: "inherit" });
     if (r.status !== 0) { console.error("\nWrangler failed. Nothing may have changed. Check you've run `npx wrangler login`."); process.exit(1); }
   } else {
     const { createD1 } = await import("../dev/d1-shim.js");

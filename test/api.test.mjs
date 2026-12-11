@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import worker, { _resetForTests } from "../src/worker.js";
 import { createD1 } from "../dev/d1-shim.js";
 import { hashPin } from "../src/lib.js";
-import { resetSQL, checkPassword, logoutSQL } from "../scripts/reset-password.mjs";
+import { resetSQL, checkPassword, logoutSQL, databaseName } from "../scripts/reset-password.mjs";
 
 let env, clock;
 
@@ -192,6 +192,12 @@ test("palette: background colour saved and validated, defaults for older set-ups
   assert.equal((await save({ bg: "#1f2a44", colour: "#f2c14e" })).data.bg, "#1f2a44");
   await env.DB.prepare("DELETE FROM settings WHERE k = 'bg'").run();
   assert.equal((await call("GET", "/api/info")).data.bg, "#fbf7f1", "café set up before palettes still works");
+});
+
+test("reset/logout commands find the right database (wrangler.toml, or --db for test cafés)", () => {
+  assert.equal(databaseName(["node", "x"], 'name = "reward-card"\ndatabase_name = "reward-card"\n'), "reward-card");
+  assert.equal(databaseName(["node", "x", "--db=reward-card-grind"]), "reward-card-grind");
+  assert.throws(() => databaseName(["node", "x", "--db=bad name; drop"]), /doesn't look like/);
 });
 
 test("very long password attempts are refused without heavy hashing", async () => {

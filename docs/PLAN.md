@@ -1,4 +1,4 @@
-# Cuppa Card: project plan
+# Reward Card: project plan
 
 ## Goal
 

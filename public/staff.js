@@ -3,7 +3,7 @@ import { el, show, api, store, setTheme, brand, mix, stampGrid, banner, progress
 import { qrSVG } from "./qr.js";
 
 const app = document.getElementById("app");
-const TOKEN_KEY = "cuppa_staff";
+const TOKEN_KEY = "reward_staff";
 let info = null;
 let token = store(TOKEN_KEY);
 let stop = null; // cancels the current polling/timer screen
@@ -42,7 +42,7 @@ async function keepAwake() {
 }
 
 const PASSWORD_HINT = "Three random words is easy to type and very hard to guess, like kettle-orange-bench. Each phone only asks once a month, and your phone can save it.";
-const WEAK_KEY = "cuppa_weak";
+const WEAK_KEY = "reward_weak";
 
 // ---------- Setup ----------
 function setup(error) {

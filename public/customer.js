@@ -5,7 +5,7 @@
 import { el, show, api, store, setTheme, brand, stampGrid, banner, progress, readyLabel, dancing } from "./common.js";
 
 const app = document.getElementById("app");
-const KEY = "cuppa_card";
+const KEY = "reward_card";
 
 function readHash() {
   const h = new URLSearchParams(location.hash.slice(1));
