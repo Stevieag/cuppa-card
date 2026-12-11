@@ -12,7 +12,7 @@
 | QR encoder | Hand-written, no library (ISO/IEC 18004, byte mode, error correction M) | `public/qr.js` |
 | API | Cloudflare Worker, about 400 lines | `src/worker.js` |
 | Database | Cloudflare D1 (SQLite). Tables are created automatically on first use. | `src/schema.js` |
-| Mock café server | Runs the same Worker on your laptop, using Node's built-in SQLite | `dev/server.js` |
+| Practice café server | Runs the same Worker on your laptop, using Node's built-in SQLite | `dev/server.js` |
 
 ## The three customer links
 
@@ -60,7 +60,7 @@ The browser keeps the card ID in local storage and in an HttpOnly cookie scoped 
 
 **Least privilege, honestly:** it fails in one place. There's one shared staff password, so every staff phone can do everything, including settings and replacing cards, and the log can't say which staff member did what. That's accepted for v1 (small cafés, one or two staff). Separate staff and owner passwords would be the first upgrade.
 
-**Defence in depth:** single-use codes plus expiry plus the activity log plus card replacement. A lost staff phone is the weakest point. The fix is "Log out every staff phone", so the setup sheet says so.
+**Defence in depth:** single-use codes plus expiry plus the activity log plus card replacement. A lost staff phone is the weakest point. The fix is "Log out every staff phone", so the setup guide says so.
 
 ## Free-tier headroom
 
