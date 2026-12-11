@@ -1,48 +1,43 @@
 # Reward Card
 
-A simple digital loyalty stamp card for independent cafés.
+A simple digital stamp card for independent cafés and shops. Free and open source, it runs on Cloudflare's free plan.
 
-- **Customers** just use their phone camera. No app, no sign-up, no password.
-- **Staff** show a one-off QR code on their phone, choosing how many stamps it's worth. It works once and runs out after 2 minutes, so it can't be photographed and reused.
-- **Free coffee** (or breakfast, or cake) works the same way, and the customer's screen goes green.
-- **Backup:** customers photograph their card's QR. A short code on their paper card covers the rest.
-- **Your brand:** add a logo and pick colours (it suggests them from your logo). Text colours adjust automatically so the card always stays readable.
-- **Runs free** on Cloudflare's free plan. No personal data. No third-party code.
+- **Customers just use their phone's Camera app.** No app, no sign-up, no password.
+- **Staff show a code on their phone**, choosing how many stamps it's worth. Each code works once and runs out after 2 minutes, so it can't be photographed and reused.
+- **The free reward** (coffee, breakfast, cake…) works the same way, and the customer's screen goes green and dances.
+- **Backup by photo:** customers photograph their card's code, so a new phone is no problem.
+- **Your brand:** your logo and colours. Text colours adjust automatically so the card always stays readable.
+- **No personal data:** no names, emails or phone numbers. No third-party code either; even the QR generator is built in.
 
-![Architecture](docs/architecture.png)
+<p>
+  <img src="docs/screenshots/07-customer-stamped.png" alt="Customer's card after stamps are added" width="240">
+  <img src="docs/screenshots/02-staff-home.png" alt="Staff home screen" width="240">
+  <img src="docs/screenshots/09-customer-free-coffee.png" alt="Free reward screen" width="240">
+</p>
 
-## Try it on your computer
+## Get started
+- **Try it on your computer** in 10 minutes, with no accounts: [setup guide, part A](docs/SETUP.md#a-try-it-on-your-computer)
+- **Put it online for a café:** [setup guide, part B](docs/SETUP.md#b-put-it-online)
+- **Crib sheet for the till:** [setup guide, part C](docs/SETUP.md#c-crib-sheet-for-the-till)
 
-Needs Node.js 22.5 or newer. Nothing to install.
-
+Quick version, if you know your way around a terminal:
 ```
-npm test        # unit and API tests
-npm run dev     # mock café at http://localhost:8787/staff
+git clone https://github.com/Stevieag/reward-card.git && cd reward-card
+npm test && npm run dev          # practice café at http://localhost:8787/staff
+npx wrangler deploy              # put it online (then open /staff straight away)
 ```
-
-The full walkthrough is in [docs/SETUP-SHEET.md](docs/SETUP-SHEET.md).
-
-## Put it online
-
-```
-npx wrangler login
-npx wrangler deploy
-```
-
-Then open `/staff` on your new address **straight away** and set up your café.
 
 ## Docs
+- [Setup guide](docs/SETUP.md): try it, put it online, the till crib sheet, looking after it, troubleshooting. Also as a [printable PDF](docs/Reward%20Card%20setup%20guide.pdf).
+- [How it works, and the security model](docs/ARCHITECTURE.md)
+- [Testing](docs/TESTING.md): automated tests and a real-phone checklist
+- [Changelog](CHANGELOG.md)
 
-- [Setup sheet](docs/SETUP-SHEET.md): mock café, Cloudflare, and a staff crib sheet
-- [Architecture and security](docs/ARCHITECTURE.md)
-- [Project plan](docs/PLAN.md)
-- [Screenshots](docs/screenshots/)
+## Status
+Young and actively tested, including on real phones, but not yet battle-hardened in a busy café. Please try it and report what you find.
 
-## Tests
-
-- `npm test`: QR round-trip (encoded, rendered, decoded with OpenCV) plus palette-contrast checks and 30 API tests (single use, expiry, races, password lockout, password reset, force logout, replacement, deletion, cookie backup and more)
-- `npm run test:e2e`: a real browser plays the staff and customer phones, reading every QR off the screen. Needs Playwright with Chromium, plus `pip install opencv-python-headless`.
+## Contributing and security
+Bug reports and ideas are welcome as GitHub issues. **Security problems: please report them privately**, as described in [SECURITY.md](SECURITY.md).
 
 ## Licence
-
 MIT. Provided as is, with no warranty. See [LICENSE](LICENSE).
