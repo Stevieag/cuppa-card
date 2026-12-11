@@ -1,6 +1,6 @@
 {
   "name": "reward-card",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "A simple QR loyalty stamp card for independent cafés and shops. Runs free on Cloudflare.",
   "type": "module",
   "license": "MIT",
