@@ -200,6 +200,75 @@ test("reset/logout commands find the right database (wrangler.toml, or --db for 
   assert.throws(() => databaseName(["node", "x", "--db=bad name; drop"]), /doesn't look like/);
 });
 
+test("daily limit: setting is validated and off by default", async () => {
+  const staff = await setup();
+  assert.equal((await call("GET", "/api/info")).data.dailyCap, 0);
+  const save = (extra) => call("POST", "/api/staff/settings", { currentPassword: SHOP.password, ...extra }, { token: staff });
+  for (const bad of [-1, 31, 1.5, "lots"]) assert.equal((await save({ dailyCap: bad })).status, 400, `dailyCap=${bad}`);
+  assert.equal((await save({ dailyCap: 1 })).data.dailyCap, 1);
+  assert.equal((await save({ dailyCap: "" })).data.dailyCap, 0, "blank means no limit");
+});
+
+test("daily limit of 1: second stamp in 24 hours refused, code not used up, staff told why", async () => {
+  const staff = await setup();
+  await call("POST", "/api/staff/settings", { currentPassword: SHOP.password, dailyCap: 1 }, { token: staff });
+  const a = await newCard(staff);
+  const b = await newCard(staff);
+  assert.equal((await call("POST", "/api/claim", { card: a.id, token: await code(staff, "stamp", 1) })).status, 200);
+
+  clock += 23 * 3600 * 1000; // 23 hours later: still inside the rolling 24 hours
+  const second = await code(staff, "stamp", 1);
+  const refused = await call("POST", "/api/claim", { card: a.id, token: second });
+  assert.equal(refused.status, 409);
+  assert.equal(refused.data.code, "daily_limit");
+  assert.match(refused.data.error, /Nothing was added/);
+  assert.equal((await call("POST", "/api/card", { id: a.id })).data.stamps, 1);
+  const status = await call("GET", `/api/staff/codes/${second}`, undefined, { token: staff });
+  assert.equal(status.data.status, "refused");
+  assert.equal(status.data.result.used, 1);
+  assert.equal(status.data.result.cap, 1);
+  // The code wasn't used up: another customer can still have it
+  assert.equal((await call("POST", "/api/claim", { card: b.id, token: second })).status, 200);
+  assert.equal((await call("GET", `/api/staff/codes/${second}`, undefined, { token: staff })).data.status, "used");
+
+  clock += 1 * 3600 * 1000 + 1; // just over 24 hours after the first stamp
+  assert.equal((await call("POST", "/api/claim", { card: a.id, token: await code(staff, "stamp", 1) })).status, 200);
+  assert.equal((await call("POST", "/api/card", { id: a.id })).data.stamps, 2);
+});
+
+test("daily limit is rolling 24 hours, not 'per calendar day' (23:59 then 00:01 doesn't sneak through)", async () => {
+  const staff = await setup();
+  await call("POST", "/api/staff/settings", { currentPassword: SHOP.password, dailyCap: 1 }, { token: staff });
+  const a = await newCard(staff);
+  clock = Date.UTC(2027, 0, 1, 23, 59);
+  assert.equal((await call("POST", "/api/claim", { card: a.id, token: await code(staff, "stamp", 1) })).status, 200);
+  clock = Date.UTC(2027, 0, 2, 0, 1);
+  assert.equal((await call("POST", "/api/claim", { card: a.id, token: await code(staff, "stamp", 1) })).data.code, "daily_limit");
+});
+
+test("daily limit: a code worth more than the limit allows is refused; redeem and staff 'Add 1' unaffected", async () => {
+  const staff = await setup();
+  await call("POST", "/api/staff/settings", { currentPassword: SHOP.password, dailyCap: 2 }, { token: staff });
+  const a = await newCard(staff, 10);
+  const r = await call("POST", "/api/claim", { card: a.id, token: await code(staff, "stamp", 3) });
+  assert.equal(r.data.code, "daily_limit");
+  assert.match(r.data.error, /can get 2 more/);
+  assert.equal((await call("POST", "/api/claim", { card: a.id, token: await code(staff, "redeem") })).status, 200, "free reward still works");
+  assert.equal((await call("POST", `/api/staff/cards/${a.short}/adjust`, { delta: 1 }, { token: staff })).status, 200, "staff override");
+});
+
+test("daily limit: stamps are still logged in Today, and two cards don't share a limit", async () => {
+  const staff = await setup();
+  await call("POST", "/api/staff/settings", { currentPassword: SHOP.password, dailyCap: 1 }, { token: staff });
+  const a = await newCard(staff);
+  const b = await newCard(staff);
+  await call("POST", "/api/claim", { card: a.id, token: await code(staff, "stamp", 1) });
+  assert.equal((await call("POST", "/api/claim", { card: b.id, token: await code(staff, "stamp", 1) })).status, 200);
+  const log = await call("GET", "/api/staff/activity", undefined, { token: staff });
+  assert.equal(log.data.last24h.stamps, 2);
+  assert.deepEqual(log.data.events.slice(0, 2).map((e) => e.kind), ["stamp", "stamp"]);
+});
+
 test("very long password attempts are refused without heavy hashing", async () => {
   await setup();
   const r = await call("POST", "/api/staff/login", { password: "x".repeat(5000) });

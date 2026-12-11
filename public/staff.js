@@ -185,6 +185,7 @@ async function showCode(kind, n) {
     try {
       const s = await call(`/api/staff/codes/${code.token}`);
       if (s.status === "used") { done = true; halt(); codeUsed(s); }
+      else if (s.status === "refused") { done = true; halt(); codeRefused(s); }
       else if (s.status === "expired") { done = true; halt(); codeExpired(kind, n); }
     } catch {}
   }, 1500);
@@ -198,6 +199,14 @@ function codeUsed(s) {
     : `Added ${s.result.added} to card ${c.short}. They now have ${standing(c, info.reward)}.`;
   show(app, header(), el("h1", { class: "centre" }, "✓ Done"), banner("good", msg),
     stampGrid(progress(c).towards, c.needed),
+    el("button", { onclick: () => home() }, "Back to start"));
+}
+
+function codeRefused(s) {
+  const r = s.result;
+  show(app, header(), el("h1", { class: "centre" }, "Not added"),
+    banner("bad", `Card ${r.card} has already had ${r.used} stamp${r.used === 1 ? "" : "s"} in the last 24 hours. The limit is ${r.cap}, so nothing was added.`),
+    el("p", { class: "muted small" }, "You can change the limit in Settings. To make an exception, use Find a card → Add 1."),
     el("button", { onclick: () => home() }, "Back to start"));
 }
 
@@ -420,6 +429,7 @@ function settings() {
     name: el("input", { id: "s-name", value: info.name, maxlength: 60 }),
     reward: el("input", { id: "s-reward", value: info.reward, maxlength: 40 }),
     needed: el("input", { id: "s-needed", type: "number", inputmode: "numeric", value: String(info.needed) }),
+    daily: el("input", { id: "s-daily", type: "number", inputmode: "numeric", min: 1, max: 30, placeholder: "No limit", value: info.dailyCap ? String(info.dailyCap) : "" }),
     colour: el("input", { id: "s-colour", type: "color", value: info.colour }),
     bg: el("input", { id: "s-bg", type: "color", value: info.bg || "#fbf7f1" }),
     logo: el("input", { id: "s-logo", type: "file", accept: "image/png,image/jpeg,image/webp,image/*" }),
@@ -472,6 +482,7 @@ function settings() {
     try {
       const r = await call("/api/staff/settings", { method: "POST", body: {
         name: f.name.value, reward: f.reward.value, needed: Number(f.needed.value), colour: f.colour.value, bg: f.bg.value,
+        dailyCap: f.daily.value === "" ? 0 : Number(f.daily.value),
         logo: newLogo || undefined, removeLogo: removeLogo || undefined,
         newPassword: f.newPin.value || undefined, currentPassword: f.currentPin.value } });
       token = r.token; store(TOKEN_KEY, token);
@@ -488,6 +499,8 @@ function settings() {
       lbl("s-reward", "Free reward"), f.reward,
       lbl("s-needed", "Stamps needed"), f.needed,
       el("p", { class: "muted small" }, "Changing this affects every card straight away."),
+      lbl("s-daily", "Most stamps a card can get in any 24 hours"), f.daily,
+      el("p", { class: "muted small" }, "Leave blank for no limit. Serving alcohol? UK licensing rules restrict rewarding people for drinking within 24 hours. Setting this to 1 means the reward takes several visits to earn."),
       lbl("s-newpin", "New staff password (leave blank to keep)"), f.newPin,
       el("p", { class: "muted small" }, PASSWORD_HINT)),
     el("div", { class: "panel" },

@@ -60,6 +60,8 @@ Open `https://reward-card.<your-name>.workers.dev/staff` **immediately** and fil
 
 **Why straight away?** Until setup is done, whoever opens `/staff` first can claim the café. For belt and braces, run `npx wrangler secret put SETUP_CODE` before setup, and setup will then ask for that code.
 
+**Serving alcohol?** UK licensing rules restrict rewarding people with free or discounted alcohol for buying and drinking alcohol within 24 hours. In **Settings**, set **"Most stamps a card can get in any 24 hours"** to **1**, so the reward takes several visits to earn, or offer a reward that isn't alcohol. Check with your council's licensing team if you're unsure; this isn't legal advice.
+
 Then, in **Settings**, add your logo and colours (text colours adjust automatically so the card stays readable), and **print the counter poster**.
 
 ### 4. Tidy up
@@ -92,6 +94,7 @@ They've used a different scanner app (for example the iPhone's Code Scanner). As
 They scan the photo of their card with the Camera app. No photo? Find a card → type the code from their paper card → **Show their card QR again**.
 
 **Phone stolen?** Find a card → **Replace card**. The old one stops working, and the stamps move across.
+**Staff phone says "Not added"?** The café has a daily limit, and this card has already had its stamps in the last 24 hours. If you want to make an exception, use Find a card → Add 1.
 **Mistake?** Find a card → Take 1 off / Add 1.
 **Customer wants their card removed?** Find a card → **Delete card**. It's gone for good, stamps and all.
 **Staff phone lost, or someone's left?** Settings → **Log out every staff phone**. Change the password too if it may have got out.
@@ -147,6 +150,7 @@ Reward Card stores **no names, emails or phone numbers**: just random card IDs, 
 | Practice café: phone can't open the page | Different Wi-Fi, a firewall, or `localhost` in the address | Use the `192.168…` address and the same Wi-Fi, and allow `node` through the firewall. |
 | Deploy fails with error 10034 | Cloudflare email not verified | Click the link in Cloudflare's email, then deploy again. |
 | Deploy fails with a permissions error | Your token is missing a permission | The error names it. Add just that one. |
+| Staff phone says "Not added", customer's says "Nothing was added" | The daily limit is set and this card has reached it | Working as intended. Change it in Settings, or Find a card → Add 1 as a one-off. |
 | "Too many wrong passwords" | Lockout after 5 tries | Wait 15 minutes, or reset the password (which clears it). |
 | Staff screen shows the old version after an update | The phone has cached the page | Pull down to refresh. |
 

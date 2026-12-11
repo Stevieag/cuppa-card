@@ -83,6 +83,7 @@ async function getSettings(db) {
   if (!results.length) return null;
   const s = Object.fromEntries(results.map((r) => [r.k, r.v]));
   s.needed = Number(s.needed);
+  s.daily_cap = Number(s.daily_cap || 0);
   return s;
 }
 
@@ -96,6 +97,7 @@ function publicSettings(s) {
   return {
     configured: true, name: s.name, reward: s.reward, needed: s.needed,
     colour: s.colour, bg: s.bg || DEFAULT_BG, logo: s.logo_v ? Number(s.logo_v) : null,
+    dailyCap: s.daily_cap || 0,
   };
 }
 
@@ -138,6 +140,14 @@ function validateShopFields(b, partial = false) {
     const needed = Number(b.needed);
     if (!Number.isInteger(needed) || needed < 2 || needed > 30) throw new HttpError(400, "Stamps needed should be a whole number from 2 to 30.");
     out.needed = needed;
+  }
+  // Most stamps one card can receive in any rolling 24 hours (0 = no limit).
+  // Rolling, not per calendar day, so 23:59 and 00:01 can't both count as "today".
+  if (!partial || b.dailyCap !== undefined) {
+    const raw = b.dailyCap;
+    const cap = raw === undefined || raw === null || raw === "" ? 0 : Number(raw);
+    if (!Number.isInteger(cap) || cap < 0 || cap > 30) throw new HttpError(400, "The daily limit should be a whole number from 1 to 30, or blank for no limit.");
+    out.daily_cap = cap;
   }
   if (!partial || b.bg !== undefined) {
     const bg = String(b.bg || DEFAULT_BG);
@@ -318,13 +328,50 @@ async function route(request, env, url) {
       throw new HttpError(409, `Not quite yet: you have ${card.stamps} of ${settings.needed} stamps.`, "not_enough");
     }
 
+    // Daily limit: refuse (without using up the code) if this would take the card over it.
+    const cap = settings.daily_cap;
+    const windowStart = t - 24 * 3600 * 1000;
+    const refuse = async (used) => {
+      // Let the staff phone see why nothing happened. The code stays valid for anyone else.
+      await db.prepare("UPDATE tokens SET result = ? WHERE id = ? AND used_at IS NULL")
+        .bind(JSON.stringify({ refused: "daily_limit", card: formatShortCode(card.short), used, cap }), tok.id).run();
+      const left = Math.max(cap - used, 0);
+      throw new HttpError(409, left === 0
+        ? `This card can get ${cap} stamp${cap === 1 ? "" : "s"} in 24 hours and has had ${used === 1 ? "it" : "them"}. Nothing was added. See you next time!`
+        : `That's more stamps than this card can have today: it can get ${left} more in the next 24 hours. Nothing was added.`, "daily_limit");
+    };
+    const stampsInWindow = async () => (await db.prepare(
+      "SELECT COALESCE(SUM(n), 0) AS used FROM events WHERE card_short = ? AND kind = 'stamp' AND at > ?")
+      .bind(card.short, windowStart).first()).used;
+    if (tok.kind === "stamp" && cap > 0) {
+      const used = await stampsInWindow();
+      if (used + tok.n > cap) await refuse(used);
+    }
+
     const claimed = await db.prepare("UPDATE tokens SET used_at = ?, card_short = ? WHERE id = ? AND used_at IS NULL AND expires >= ?")
       .bind(t, card.short, tok.id, t).run();
     if (claimed.meta.changes !== 1) throw new HttpError(409, "That code has already been used. Please ask for a new one.", "used");
 
     if (tok.kind === "stamp") {
-      await db.prepare("UPDATE cards SET stamps = stamps + ?, total_stamps = total_stamps + ?, last_seen = ? WHERE id = ?")
-        .bind(tok.n, tok.n, t, card.id).run();
+      // One transaction: add the stamps only if still within the daily limit, and log them in the
+      // same step, so two scans at the same instant can't both slip under the limit.
+      const [upd, ins] = await db.batch([
+        db.prepare(`UPDATE cards SET stamps = stamps + ?, total_stamps = total_stamps + ?, last_seen = ?
+          WHERE id = ? AND (? = 0 OR (SELECT COALESCE(SUM(n), 0) FROM events WHERE card_short = ? AND kind = 'stamp' AND at > ?) + ? <= ?)`)
+          .bind(tok.n, tok.n, t, card.id, cap, card.short, windowStart, tok.n, cap),
+        db.prepare(`INSERT INTO events (at, kind, card_short, n, stamps_after)
+          SELECT ?, 'stamp', ?, ?, (SELECT stamps FROM cards WHERE id = ?) WHERE changes() = 1`)
+          .bind(t, card.short, tok.n, card.id),
+      ]);
+      if (upd.meta.changes !== 1) {
+        await db.prepare("UPDATE tokens SET used_at = NULL, card_short = NULL WHERE id = ?").bind(tok.id).run();
+        await refuse(await stampsInWindow());
+      }
+      if (ins.meta.changes !== 1) {
+        // Safety net: if the database didn't log it in the same step, log it now.
+        const now = await db.prepare("SELECT stamps FROM cards WHERE id = ?").bind(card.id).first();
+        await logEvent(db, t, "stamp", card.short, tok.n, now.stamps);
+      }
     } else {
       const r = await db.prepare("UPDATE cards SET stamps = stamps - ?, redeemed = redeemed + 1, last_seen = ? WHERE id = ? AND stamps >= ?")
         .bind(settings.needed, t, card.id, settings.needed).run();
@@ -340,7 +387,7 @@ async function route(request, env, url) {
       card: cardView(after, settings),
     };
     await db.prepare("UPDATE tokens SET result = ? WHERE id = ?").bind(JSON.stringify(result), tok.id).run();
-    await logEvent(db, t, tok.kind, card.short, tok.kind === "stamp" ? tok.n : settings.needed, after.stamps);
+    if (tok.kind !== "stamp") await logEvent(db, t, tok.kind, card.short, settings.needed, after.stamps); // stamps were logged above
     return json(result);
   }
 
@@ -435,8 +482,9 @@ async function route(request, env, url) {
     if (m && method === "GET") {
       const tok = await db.prepare("SELECT * FROM tokens WHERE id = ?").bind(m[1]).first();
       if (!tok) throw new HttpError(404, "Code not found.");
-      const status = tok.used_at ? "used" : tok.expires < t ? "expired" : "waiting";
-      return json({ status, kind: tok.kind, n: tok.n, expires: tok.expires, result: tok.result ? JSON.parse(tok.result) : null });
+      const result = tok.result ? JSON.parse(tok.result) : null;
+      const status = tok.used_at ? "used" : result && result.refused ? "refused" : tok.expires < t ? "expired" : "waiting";
+      return json({ status, kind: tok.kind, n: tok.n, expires: tok.expires, result });
     }
 
     if (path === "/api/staff/activity" && method === "GET") {

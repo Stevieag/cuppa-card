@@ -256,6 +256,40 @@ try {
   await shot(staff.page, "16-staff-logo-palette");
   ok(`logo shrunk to ${natural.join("x")}, colour ${picked} picked from it, dark palette with readable text on the customer card`);
 
+  // 11c. Daily limit (e.g. a wine bar): second stamp within 24 hours refused, both phones told
+  await staff.page.click("text=Settings");
+  await staff.page.fill("#s-daily", "1");
+  await staff.page.fill("#s-pin", "kettle-orange-bench");
+  await staff.page.click("button:has-text('Save')");
+  await staff.page.waitForSelector("text=Saved.");
+  const wine = await newPhone("wine");
+  await staff.page.click("text=New customer");
+  await staff.page.click("#make-card");
+  await wine.page.goto(await readQR(staff.page));
+  await wine.page.waitForSelector("text=Your card is saved");
+  await staff.page.click("text=Done"); await clean(staff.page, "Done");
+  for (let i = 0; i < 2; i++) {
+    await staff.page.click("text=Add stamps");
+    await staff.page.click("#show-code");
+    await wine.page.goto(await readQR(staff.page));
+    if (i === 0) {
+      await wine.page.waitForSelector("text=1 stamp added");
+      await staff.page.waitForSelector("text=✓ Done");
+      await staff.page.click("text=Back to start"); await clean(staff.page, "Back to start");
+    }
+  }
+  await wine.page.waitForSelector("text=Nothing was added");
+  await staff.page.waitForSelector("text=Not added");
+  assert.match(await staff.page.textContent(".banner"), /limit is 1/);
+  await shot(staff.page, "17-staff-daily-limit");
+  await staff.page.click("text=Back to start"); await clean(staff.page, "Back to start");
+  await staff.page.click("text=Settings");
+  await staff.page.fill("#s-daily", "");
+  await staff.page.fill("#s-pin", "kettle-orange-bench");
+  await staff.page.click("button:has-text('Save')");
+  await staff.page.waitForSelector("text=Saved.");
+  ok("daily limit 1: second stamp refused, customer and staff both told why; limit switched back off");
+
   // 12. Delete a card: the customer's phone is told and starts fresh
   await staff.page.click("text=Find a card");
   await staff.page.fill("#find", newShort);

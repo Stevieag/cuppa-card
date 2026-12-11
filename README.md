@@ -6,6 +6,7 @@ A simple digital stamp card for independent cafés and shops. Free and open sour
 - **Staff show a code on their phone**, choosing how many stamps it's worth. Each code works once and runs out after 2 minutes, so it can't be photographed and reused.
 - **The free reward** (coffee, breakfast, cake…) works the same way, and the customer's screen goes green and dances.
 - **Backup by photo:** customers photograph their card's code, so a new phone is no problem.
+- **Optional daily limit** on stamps per card, for bars where licensing rules restrict rewarding drinking within 24 hours, or just to stop over-stamping.
 - **Your brand:** your logo and colours. Text colours adjust automatically so the card always stays readable.
 - **No personal data:** no names, emails or phone numbers. No third-party code either; even the QR generator is built in.
 

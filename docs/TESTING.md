@@ -32,4 +32,5 @@ Automated tests can't prove that real phone cameras, browsers and Wi-Fi behave. 
 | 17 | Staff: type the wrong password 5 times | Locked for 15 minutes on that phone |
 | 18 | Staff: Settings → **Log out every staff phone** | All staff phones go back to log in. The same password works. |
 | 19 | Staff: add a logo, pick a colour from it, choose a dark background | Logo on every screen and the poster, and text stays readable |
-| 20 | Customer: add the card page to the home screen, wait two weeks, open it | Still there (checks the protection against Safari clearing site data) |
+| 20 | Staff: Settings → set "Most stamps a card can get in any 24 hours" to 1, then stamp the same card twice | Second time: customer "Nothing was added", staff "Not added". Another card can still use that code. |
+| 21 | Customer: add the card page to the home screen, wait two weeks, open it | Still there (checks the protection against Safari clearing site data) |
