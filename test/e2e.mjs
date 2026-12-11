@@ -22,7 +22,7 @@ if (!playwright) {
 const here = dirname(fileURLToPath(import.meta.url));
 const shots = join(here, "..", "docs", "screenshots");
 mkdirSync(shots, { recursive: true });
-const tmp = mkdtempSync(join(tmpdir(), "cuppa-e2e-"));
+const tmp = mkdtempSync(join(tmpdir(), "reward-e2e-"));
 
 const PORT = 8799;
 const srv = await startServer({ port: PORT, dbPath: join(tmp, "e2e.db"), quiet: true });

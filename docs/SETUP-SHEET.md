@@ -1,4 +1,4 @@
-# Cuppa Card: mock café setup sheet
+# Reward Card: mock café setup sheet
 
 Two ways to run your mock café. Do **A** first: it takes about 10 minutes and needs no accounts. Do **B** when you want it on the internet like a real café would have it.
 
@@ -8,10 +8,10 @@ Two ways to run your mock café. Do **A** first: it takes about 10 minutes and n
 
 **You need:** Node.js 22.5 or newer. Check by typing `node -v` in Terminal. If it's older or missing, install the LTS version from nodejs.org, or run `brew install node`.
 
-1. Unzip `cuppa-card.zip` into `~/repos/`, so you end up with `~/repos/cuppa-card`.
+1. Get the code into `~/repos/reward-card`: `git clone https://github.com/Stevieag/reward-card.git ~/repos/reward-card`
 2. Open Terminal and run:
    ```
-   cd ~/repos/cuppa-card
+   cd ~/repos/reward-card
    npm test
    npm run dev
    ```
@@ -49,7 +49,7 @@ Two ways to run your mock café. Do **A** first: it takes about 10 minutes and n
 
 Note anything confusing, especially the wording. If **you** hesitate, a café owner will stop.
 
-**Forgotten the staff password?** In a second Terminal window: `cd ~/repos/cuppa-card` then `npm run reset-password`. Type a new one (it won't show as you type). Your cards and stamps are kept, and every staff phone is logged out. To log every phone out without changing the password: `npm run logout-all`.
+**Forgotten the staff password?** In a second Terminal window: `cd ~/repos/reward-card` then `npm run reset-password`. Type a new one (it won't show as you type). Your cards and stamps are kept, and every staff phone is logged out. To log every phone out without changing the password: `npm run logout-all`.
 
 **Start again from scratch:** stop the server (Ctrl+C), delete `dev/local-cafe.db`, then `npm run dev` again.
 
@@ -62,18 +62,18 @@ This is exactly what a real café would do, so it's also your rehearsal for help
 1. **Make a Cloudflare account** at dash.cloudflare.com (free plan). **Turn on two-factor login straight away** (My Profile → Authentication). Whoever controls this account controls the loyalty cards.
 2. In Terminal:
    ```
-   cd ~/repos/cuppa-card
+   cd ~/repos/reward-card
    npx wrangler login        # opens the browser, click Allow
    npx wrangler deploy
    ```
-   Wrangler 4.45 or newer creates the database for you. If it asks for a `database_id` instead, run `npx wrangler d1 create cuppa-card`, paste the ID it prints into `wrangler.toml` (remove the `#` on the `database_id` line), and deploy again.
-3. It prints your address, like `https://cuppa-card.<your-name>.workers.dev`.
+   Wrangler 4.45 or newer creates the database for you. If it asks for a `database_id` instead, run `npx wrangler d1 create reward-card`, paste the ID it prints into `wrangler.toml` (remove the `#` on the `database_id` line), and deploy again.
+3. It prints your address, like `https://reward-card.<your-name>.workers.dev`.
 4. **Straight away**, open `https://…workers.dev/staff` and do setup. Until you do, anyone who finds the address could set it up first.
    *Belt and braces:* after step 2 and before setup, run `npx wrangler secret put SETUP_CODE` and type a code. Setup will then ask for it.
 5. Run the same test script as above, on mobile data as well as Wi-Fi.
 6. Add your mock café to your home screen on the customer phone, leave it alone for **two weeks**, then open it. The card should still be there. That checks the Safari 7-day storage wipe protection, which only a real wait can prove.
 
-**Forgotten the staff password?** `cd ~/repos/cuppa-card` then `npm run reset-password -- --cloudflare`. This only works for whoever is logged in to the café's Cloudflare account, which is the point. That's why 2-factor login on that account matters. To just log every staff phone out: `npm run logout-all -- --cloudflare`.
+**Forgotten the staff password?** `cd ~/repos/reward-card` then `npm run reset-password -- --cloudflare`. This only works for whoever is logged in to the café's Cloudflare account, which is the point. That's why 2-factor login on that account matters. To just log every staff phone out: `npm run logout-all -- --cloudflare`.
 
 **Good to know from a real deploy:**
 - Cloudflare makes you **verify your email address** before the first deploy works. If you see error 10034, click the link in their email and run `npx wrangler deploy` again.
@@ -86,12 +86,12 @@ This is exactly what a real café would do, so it's also your rehearsal for help
 
 **Start again from scratch on Cloudflare:**
 ```
-npx wrangler d1 execute cuppa-card --remote --command "DROP TABLE cards; DROP TABLE tokens; DROP TABLE events; DROP TABLE settings; DROP TABLE login_fail;"
+npx wrangler d1 execute reward-card --remote --command "DROP TABLE cards; DROP TABLE tokens; DROP TABLE events; DROP TABLE settings; DROP TABLE login_fail;"
 npx wrangler deploy
 ```
 (The second deploy makes the Worker rebuild the empty tables.)
 
-**Delete it entirely:** Cloudflare dashboard → Workers & Pages → cuppa-card → Settings → Delete, then Storage & Databases → D1 → cuppa-card → Delete.
+**Delete it entirely:** Cloudflare dashboard → Workers & Pages → reward-card → Settings → Delete, then Storage & Databases → D1 → reward-card → Delete.
 
 ---
 

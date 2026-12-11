@@ -1,4 +1,4 @@
-# Cuppa Card
+# Reward Card
 
 A simple digital loyalty stamp card for independent cafés.
 

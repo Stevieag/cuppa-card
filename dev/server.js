@@ -75,7 +75,7 @@ export async function startServer({ port = PORT, dbPath = DB_PATH, quiet = false
   await new Promise((r) => server.listen(port, "0.0.0.0", r));
   if (!quiet) {
     const ips = Object.values(networkInterfaces()).flat().filter((i) => i && i.family === "IPv4" && !i.internal).map((i) => i.address);
-    console.log(`\nCuppa Card mock café is running.\n`);
+    console.log(`\nReward Card mock café is running.\n`);
     console.log(`  On this computer:  http://localhost:${port}/staff`);
     for (const ip of ips) console.log(`  On your phone:     http://${ip}:${port}/staff   (same Wi-Fi)`);
     console.log(`\n  Data file: ${dbPath}\n  Press Ctrl+C to stop.\n`);

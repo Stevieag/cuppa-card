@@ -1,7 +1,7 @@
 # Security
 
 ## Reporting a problem
-If you find a security issue in Cuppa Card, please **don't open a public issue**. Use GitHub's private reporting instead: **Security → Report a vulnerability** on this repository.
+If you find a security issue in Reward Card, please **don't open a public issue**. Use GitHub's private reporting instead: **Security → Report a vulnerability** on this repository.
 
 Please include what you found, how to reproduce it, and what an attacker could do with it. You'll get a reply within a week. Fixes are released as a new version and noted in the release notes, with credit if you'd like it.
 

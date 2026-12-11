@@ -1,4 +1,4 @@
-// Cuppa Card: a small, dependency-free QR code encoder (byte mode, error correction M).
+// Reward Card: a small, dependency-free QR code encoder (byte mode, error correction M).
 // Written for this project so the app needs no third-party scripts or CDNs.
 // Algorithm follows ISO/IEC 18004. Supports versions 1-20 (plenty for our short URLs).
 

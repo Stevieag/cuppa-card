@@ -1,4 +1,4 @@
-// Cuppa Card: Cloudflare Worker API. Static pages in /public are served by Workers Static Assets;
+// Reward Card: Cloudflare Worker API. Static pages in /public are served by Workers Static Assets;
 // everything under /api/ lands here. Storage is Cloudflare D1 (SQLite), bound as env.DB.
 
 import { SCHEMA } from "./schema.js";
@@ -54,13 +54,13 @@ function json(data, status = 200, extra = {}) {
 
 // The card ID also lives in an HttpOnly cookie. Safari can clear a site's localStorage after
 // 7 days without a visit; a server-set cookie survives that, so fortnightly regulars keep their card.
-const COOKIE = "cuppa_card";
+const COOKIE = "reward_card";
 function cardCookie(id, url) {
   const secure = url.protocol === "https:" ? "; Secure" : "";
   return `${COOKIE}=${id}; Path=/api; Max-Age=34560000; HttpOnly; SameSite=Lax${secure}`;
 }
 function cookieCard(request) {
-  const m = (request.headers.get("cookie") || "").match(/(?:^|;\s*)cuppa_card=([A-Za-z0-9_-]{22})/);
+  const m = (request.headers.get("cookie") || "").match(/(?:^|;\s*)reward_card=([A-Za-z0-9_-]{22})/);
   return m ? m[1] : "";
 }
 
@@ -179,7 +179,7 @@ async function requireStaff(request, env, settings) {
 async function clientKey(request) {
   const ip = request.headers.get("cf-connecting-ip") || "local";
   // Store a hash, never the address itself.
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("cuppa:" + ip));
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("reward:" + ip));
   return "ip:" + b64url(new Uint8Array(digest)).slice(0, 16);
 }
 

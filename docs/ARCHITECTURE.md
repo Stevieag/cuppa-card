@@ -1,4 +1,4 @@
-# Cuppa Card: architecture
+# Reward Card: architecture
 
 ![Architecture](architecture.png)
 
